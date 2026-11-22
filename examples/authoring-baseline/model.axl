@@ -1,0 +1,32 @@
+module trial.three_features @v0_2
+
+model ThreeFeature {
+    params { w: Tensor[3,1;f64] = zeros }
+    forward[B:dim](p:Self.params, x:Tensor[B,3;f64]) -> Tensor[B,1;f64] {
+        return x @ p.w
+    }
+}
+
+fn loss[B:dim](p:ThreeFeature.params, x:Tensor[B,3;f64], target:Tensor[B,1;f64]) -> f64 {
+    return tensor_to_scalar(mse(ThreeFeature.forward(p,x),target))
+}
+
+training fit_data {
+    dataset "dataset.json" fields { id "row" x "features" target "label" }
+    parameters native
+    loss loss
+    trainable [p.w]
+    optimizer adamw
+    lr 0.08
+    weight_decay 0
+    batch_size 6
+    epochs 400
+    seed 17
+    shuffle false
+}
+
+test unseen_combination for ThreeFeature.forward {
+    model "trained.json"
+    inputs "heldout.json"
+    assert result ~= [[-2]] atol 1e-5
+}
