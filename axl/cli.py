@@ -298,8 +298,8 @@ def command(opt):
         from .portable import NAME, OPS as PORTABLE_OPS
         return dict(version=__version__,devices={"cpu":["f64","f32"]},default="cpu f64",
                     backends={"torch-cpu":{"precision":["f32","f64"]},NAME:{"precision":["f64"],
-                                "commands":["run","train","build","predict","probe"],"recipes":"unsharded numeric f64 SGD",
-                                "optimizer":"sgd","operators":sorted(PORTABLE_OPS)}},
+                                "commands":["run","train","build","predict","probe"],"recipes":"unsharded numeric f64 SGD or AdamW",
+                                "optimizer":"sgd","recipe_optimizers":["sgd","adamw"],"operators":sorted(PORTABLE_OPS)}},
                     decode={"modes":["full","incremental"],"state":"request-local","device":"cpu",
                             "compact_grouped_kv":True,"last_position_projection":True},
                     framework_references=["transformers_qwen35_text"],
@@ -548,7 +548,7 @@ def main(argv=None):
             torch_info = f" | PyTorch {result['torch']}" if "torch" in result else ""
             print(f"{result['backend']} on {result['device']} | Python {result['python']}{torch_info}")
             for name,probe in result["probes"].items():
-                print(f"{name}: " + ("passed SGD update" if probe["passed"] else str(probe)))
+                print(f"{name}: " + ("passed optimizer update" if probe["passed"] else str(probe)))
             if "error" in result:
                 print(result["error"],result["remedy"])
         elif opt.action=="verify" and opt.backends and opt.text:

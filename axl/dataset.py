@@ -413,7 +413,8 @@ def _fit(opt, reader, program, torch, env, store):
             if audit:
                 trace.append(dict(epoch=epoch+1,batch=offset//opt.batch_size+1,ids=[data.ids[i] for i in indices.tolist()],
                                   step=step,loss=result["loss"],after=result["after"],gradients=result["gradients"],
-                                  weights={n:p.detach().tolist() for n,p in params.items()}))
+                                  weights={n:p.detach().tolist() for n,p in params.items()},
+                                  **({"moments":adamw.snapshot()} if adamw else {})))
             elif getattr(opt,"trace_updates",False):
                 trace.append(dict(step=step,lr=rate,rows=group_rows))
         if getattr(opt,"capture_history",True):

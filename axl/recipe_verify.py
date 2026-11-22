@@ -1,4 +1,4 @@
-"""Verify a complete portable SGD recipe and its resumed continuation through public commands."""
+"""Verify a complete portable numeric recipe and its resumed continuation through public commands."""
 import json
 import math
 from pathlib import Path
@@ -25,11 +25,19 @@ def compare_updates(reference,candidate,opt,phase):
                                 actual_id=right[index] if index<len(right) else None)
                 raise Fault("E-VERIFY","Sampler position or row order differs.","verify",**site,
                             field=key,expected=a[key],actual=b[key])
-        for key in ("loss","gradients","weights","after"):
+        keys = ["loss","gradients"]
+        if "moments" in a or "moments" in b:
+            if "moments" not in a or "moments" not in b:
+                raise Fault("E-VERIFY","Missing optimizer state.","verify",**site,field="moments")
+            keys.append("moments")
+        for key in (*keys,"weights","after"):
             try:
                 compare(a[key],b[key],opt,phase,(key,))
             except Fault as exc:
                 exc.data.update(site,ids=a["ids"])
+                path = exc.data.get("path",[])
+                if key=="moments" and len(path)>=3:
+                    exc.data.update(field=path[1],parameter=path[2])
                 raise
     if len(reference)!=len(candidate):
         unpaired=(reference if len(reference)>len(candidate) else candidate)[min(len(reference),len(candidate))]
@@ -95,7 +103,7 @@ def verify_recipe(opt,reader,program):
             compare_updates(result["updates"],first["updates"]+resumed["updates"],opt,backend+" restart")
             compare(prediction,fresh([*pred,resumed_model])["result"],opt,backend+" reloaded prediction")
         steps=a["updates"]
-        return dict(passed=True,recipe=name,prediction_entry=entry,backends=opt.backends,sampler=a["sampler"],
+        return dict(passed=True,recipe=name,optimizer=recipe.optimizer,prediction_entry=entry,backends=opt.backends,sampler=a["sampler"],
             updates_checked=len(steps),epochs=recipe.epochs,validation_ids=heldout["ids"],predictions=runs[left][1],
             checkpoint_after=1,next_ids=steps[1]["ids"],fresh_process_resume=True,
             first_update=steps[0],final_update=steps[-1],atol=opt.atol,rtol=opt.rtol)

@@ -8,6 +8,7 @@ from .dataset import load, model_roots, read_dataset, read_json, save, validate_
 from .identity import Graph
 from .ir import Fault, Record
 from .portable import NAME, flatten, nested, run_inputs, supported
+from .portable_adamw import PortableAdamW
 from .recipe import parameter_types, selection
 from .rows import PORTABLE_SAMPLER, SEQUENTIAL, portable_order
 from .runtime import bind, input_shape
@@ -18,11 +19,11 @@ CHECKPOINT = "axl-stdlib-recipe-sgd-1"
 
 
 def check_recipe(reader, recipe):
-    if (reader.precision!="f64" or not recipe.dataset or recipe.optimizer!="sgd" or recipe.momentum or
+    if (reader.precision!="f64" or not recipe.dataset or recipe.optimizer not in ("sgd","adamw") or recipe.momentum or
             recipe.adapter or recipe.from_weights or recipe.from_model or recipe.groups or recipe.accumulate!=1 or
             recipe.select or recipe.clip_norm is not None or recipe.warmup or recipe.decay_to is not None):
-        raise Fault("E-CAPABILITY","Use an unsharded numeric f64 recipe with plain, constant-rate SGD.",
-                    capability="portable-sgd-recipe")
+        raise Fault("E-CAPABILITY","Use an unsharded numeric f64 recipe with constant-rate SGD or AdamW.",
+                    capability="portable-numeric-recipe")
     for entry in (recipe.loss,recipe.metric):
         if entry:
             supported(reader,reader.functions[entry],set())
@@ -78,7 +79,7 @@ def build(opt,reader,program):
     out = None if probe else (opt.model_out or Path(name+".model.json"))
     checkpoint = getattr(opt,"checkpoint",None)
     if getattr(opt,"adapter_out",None):
-        raise Fault("E-USAGE","Use --model-out for numeric SGD.")
+        raise Fault("E-USAGE","Use --model-out for numeric training.")
     data_path = opt.source.parent/recipe.dataset
     manifest = read_json(data_path)
     if not isinstance(manifest,dict) or manifest.get("format")!="axl-dataset-1":
@@ -96,9 +97,17 @@ def build(opt,reader,program):
     sampler=PORTABLE_SAMPLER if recipe.shuffle else SEQUENTIAL
     signature=dict(source=reader.source_digest(),dataset=dataset_id,recipe=name,sampler=sampler)
     params={n:train.args[n] for n in roots}
+    adamw = None
+    kind = CHECKPOINT
+    if recipe.optimizer=="adamw":
+        types = parameter_types(fn)
+        shapes = {n: (types[n] if isinstance(train.leaves[n],dict) and "init" in train.leaves[n]
+                      else input_shape(train.leaves[n])) for n in chosen}
+        adamw = PortableAdamW(recipe,shapes)
+        kind = "axl-stdlib-recipe-adamw-1"
     step=0
     if opt.resume:
-        state=load(opt.resume,CHECKPOINT)
+        state=load(opt.resume,kind)
         step=state.get("step")
         if (state.get("signature")!=signature or type(step) is not int or not 0<=step<=schedule.total
                 or state.get("cursor")!=list(divmod(step,schedule.batches)) or
@@ -106,6 +115,8 @@ def build(opt,reader,program):
             raise Fault("E-CHECKPOINT","Portable recipe checkpoint differs from this run.")
         params=state["parameters"]
         bind(fn,train.args|params)
+        if adamw:
+            adamw.restore(state.get("moments"))
     limits=[1] if probe else [v for v in (opt.max_steps,opt.max_batches) if v is not None]
     if any(v<1 for v in limits):
         raise Fault("E-USAGE","Update limits must be positive.")
@@ -121,7 +132,7 @@ def build(opt,reader,program):
             epoch_cached=epoch
         indices=order[batch*recipe.batch_size:(batch+1)*recipe.batch_size]
         columns={n:column_rows(v,indices) for n,v in train.args.items() if n not in roots}
-        result=run_inputs(kernel,reader,program,params|columns)
+        result=run_inputs(kernel,reader,program,params|columns,adamw=adamw,completed_steps=step)
         weights={n:result["values"][n] for n in parameter_types(fn)}
         info=result["steps"][0]
         step+=1
@@ -130,7 +141,8 @@ def build(opt,reader,program):
         params=parameter_tree(fn,weights)
         if opt.audit_updates:
             updates.append(dict(epoch=epoch+1,batch=batch+1,ids=[train.ids[i] for i in indices],step=step,
-                loss=info["loss"],after=info["after"],gradients=info["gradients"],weights=weights))
+                loss=info["loss"],after=info["after"],gradients=info["gradients"],weights=weights,
+                **({"moments":adamw.snapshot()} if adamw else {})))
         elif opt.trace_updates:
             updates.append(dict(step=step,lr=recipe.lr,rows=len(indices)))
         if step%schedule.batches==0 and ((epoch+1)%recipe.eval_every==0 or step==schedule.total):
@@ -142,8 +154,9 @@ def build(opt,reader,program):
                         metric[label+"_"+suffix]=run_inputs(runner,reader,program,split.args|params)["result"]
             metrics.append(metric)
         if checkpoint:
-            save(checkpoint,CHECKPOINT,dict(step=step,cursor=list(divmod(step,schedule.batches)),
-                                           signature=signature,parameters=params))
+            save(checkpoint,kind,dict(step=step,cursor=list(divmod(step,schedule.batches)),
+                                     signature=signature,parameters=params,
+                                     **({"moments":adamw.snapshot()} if adamw else {})))
     if probe:
         raise Fault("E-PROBE","No optimizer update remains at this checkpoint.")
     save(out,"axl-model-2",dict(source=reader.source_digest(),identity=Graph(reader).contract(roots),

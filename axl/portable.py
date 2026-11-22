@@ -64,7 +64,7 @@ def run(opt,reader,program):
     return run_inputs(opt,reader,program,raw)
 
 
-def run_inputs(opt,reader,program,raw):
+def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0):
     if reader.precision!="f64":
         raise Fault("E-CAPABILITY",f"{NAME} supports f64.")
     if opt.entry not in program:
@@ -110,7 +110,7 @@ def run_inputs(opt,reader,program,raw):
     names = list(dict.fromkeys(trainable+opt.observe_grad))
     signature = dict(format="axl-stdlib-sgd-1",source=reader.source_digest(),inputs=digest(raw),
                      entry=fn.name,trainable=sorted(trainable),lr=opt.lr)
-    step = 0
+    step = completed_steps
     if opt.checkpoint and opt.checkpoint.resolve() in {opt.source.resolve(),opt.inputs.resolve(),*reader.dependencies,*reader.assets}:
         raise Fault("E-CHECKPOINT","Checkpoint path overlaps an input.")
     if opt.resume:
@@ -138,9 +138,13 @@ def run_inputs(opt,reader,program,raw):
             gradients[name] = values
         for name in trainable:
             a = leaves[name]
-            updated = tuple(Dual(x.value-opt.lr*g) for x,g in zip(a.data,gradients[name]))
+            if adamw is None:
+                updated = tuple(Dual(x.value-opt.lr*g) for x,g in zip(a.data,gradients[name]))
+            else:
+                values = adamw.update(name,(x.value for x in a.data),gradients[name],step,opt.lr)
+                updated = tuple(Dual(x) for x in values)
             if any(not math.isfinite(v.value) for v in updated):
-                raise Fault("E-NUMERIC","Nonfinite SGD update.",actual=name)
+                raise Fault("E-NUMERIC","Nonfinite parameter update.",actual=name)
             leaves[name] = replace(a,data=updated)
         history.append(dict(step=step,loss=before,after=forward().data[0].value,
                             gradients={n:nested(leaves[n].shape,iter(v)) for n,v in gradients.items()}))
