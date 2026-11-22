@@ -1,0 +1,13 @@
+module tutorial.first_model @v0_2
+
+fn score[N: dim](x: Tensor[N; f64], w: Tensor[N; f64]) -> f64 {
+    let products = x * w
+    return tensor_to_scalar(sum_all(products))
+}
+
+test weighted_score for score {
+    given x = [1, 2]
+    given w = [3, 4]
+    assert result == 11
+    assert grad(w) == [1, 2]
+}
