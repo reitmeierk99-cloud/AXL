@@ -4,6 +4,21 @@ AXL is an AI-primary, human-auditable language for defining, building, training 
 
 ## Start here
 
+**Writing AXL in a fresh checkout?** Start with [Write your first AXL program](AUTHORING.md). It includes the complete syntax, input data, expected values, and a code edit you can check. The [runtime source](axl), [examples](examples), and [tests](tests) are included in this repository.
+
+## Run one model
+
+From the root, using Python 3.12 on Windows:
+
+```powershell
+py -3.12 -m axl check examples/first_model.axl
+py -3.12 -m axl run examples/first_model.axl --entry score --inputs examples/vector.json --target stdlib-cpu
+```
+
+The result is `11.0`. On Linux or macOS use `python3.12` in place of `py -3.12`. For a model you can train, start with the complete [numeric training project](examples/starter-numeric) or [text generation project](examples/starter-text).
+
+## Project guides
+
 - [Runtime quickstart](Runtime-Quickstart.md) covers installation, the first program, numeric training and disk-backed text training.
 - [Implemented language reference](AXL_REFERENCE.md) describes working syntax, backend coverage and the runtime paths of fixtures and tests.
 - [Contributor and AI handoff](AGENTS.md) explains how to resume work. The [roadmap](AXL_Roadmap.md) lists open engineering work and its acceptance criteria.

@@ -35,7 +35,7 @@ The launcher finds the project-local environment by default. Choose a new or emp
 .\axl.cmd predict my-model/model.axl --entry Linear.forward --model my-model/trained.json --inputs my-model/inputs.json
 ```
 
-For text, use `--template text`. Inspect the first batch’s tokens, shifted targets, and mask, then build with the same output filename. The starter provides a `complete` generation entry. Text starter and acceptance tests (`tests/test_portability.py`)
+For text, use `--template text`. Inspect the first batch’s tokens, shifted targets, and mask, then build with the same output filename. The starter provides a `complete` generation entry. [Text starter and acceptance tests](tests/test_portability.py)
 
 ## Train on text with bounded memory
 
@@ -70,5 +70,5 @@ The verifier compares every update, resumes each backend in a fresh process, and
 | How do I measure decode speed or set a quality threshold? | [Deployment contracts and replay](CONTRACTS.md) |
 | What actually ran, on what model and hardware? | [Recorded results by release](TEST_RESULTS.json) |
 | What remains open? | [Current roadmap](AXL_Roadmap.md) |
-| What did the original specification propose? | [AXL 0.2 design blueprint](AXL_Language_Specification_v0.2.md) |
+| What did the original specification propose? | [AXL 0.2 design blueprint](design/AXL_Language_Specification_v0.2.md) |
 | Why was a feature introduced, or how was an older experiment reproduced? | [Milestone walkthroughs](MILESTONE_NOTES.md) and [historical acceptance criteria](ROADMAP_HISTORY.md) |

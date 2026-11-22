@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "axl-pytorch"
+version = "0.38.0"
+description = "AXL 0.2 CPU model authoring and training runtime"
+requires-python = ">=3.12,<3.13"
+dependencies = ["torch==2.7.1"]
+
+[project.optional-dependencies]
+qwen-text = ["regex==2026.11.19"]
+qwen-reference = ["transformers==5.3.0", "safetensors==0.8.0", "numpy==2.5.5"]
+
+[project.scripts]
+axl = "axl.cli:main"
+
+[tool.setuptools]
+packages = ["axl"]
