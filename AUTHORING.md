@@ -100,6 +100,17 @@ The semicolons above terminate grammar rules. In the actual source above, the se
 | Assert behavior or gradients | Declare `test name for entry` and provide `given` inputs. Run `python -m axl test FILE` with PyTorch | [Gradient assertions](examples/job_tests.axl) |
 | Define an adapter and a release workflow | Refer to declared entries, recipe names, and local assets | [Adapter workflow](examples/tiny_workflow.axl) and [its model](examples/tiny_core.axl) |
 
+## Train the same AdamW recipe on either CPU backend
+
+Adapt the [numeric starter](examples/starter-numeric) and add `optimizer adamw` to its training block. The [complete AdamW example](examples/jobs_adamw.axl) trains with either target. From the checkout root run:
+
+```powershell
+py -3.12 -m axl build examples/jobs_adamw.axl --recipe estimate --target stdlib-cpu --model-out jobs.model.json --brief
+py -3.12 -m axl verify examples/jobs_adamw.axl --recipe estimate --backends torch-cpu stdlib-cpu
+```
+
+The first command needs only Python 3.12. The second also needs CPU PyTorch. It compares minibatch IDs, gradients, both optimizer moments, weights, losses and validation predictions, and resumes each backend in a fresh process. Use the same target to build, predict and test a saved model. On `stdlib-cpu`, `test` supports f64 numeric entries and rank-0/1/2 results with `assert result == literal` and `assert result ~= literal` (with `atol` or `rtol`). Select a case when the file names artifacts from multiple targets. Gradient assertions, reruns, and text tests use PyTorch. See the [tested three-channel project](examples/authoring-adamw/model.axl) and [reproduction commands](ADAMW_ACCEPTANCE.md).
+
 ## When a new program fails
 
 1. Run `python -m axl check FILE`. Read the JSON diagnostic code, location and expected type. A change from `Tensor[B,1;f64]` to `Tensor[B;f64]` changes the rank.

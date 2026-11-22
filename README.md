@@ -1,6 +1,6 @@
 # AXL
 
-AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.38.0**. Programs use the source-language tag `@v0_2`.
+AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.39.0**. Programs use the source-language tag `@v0_2`.
 
 ## Start here
 
@@ -16,6 +16,17 @@ py -3.12 -m axl run examples/first_model.axl --entry score --inputs examples/vec
 ```
 
 The result is `11.0`. On Linux or macOS use `python3.12` in place of `py -3.12`. For a model you can train, start with the complete [numeric training project](examples/starter-numeric) or [text generation project](examples/starter-text).
+
+## Train and test an independently authored model
+
+The [three-channel regression project](examples/authoring-adamw) includes its AXL model, AdamW recipe, input data and held-out assertions. Python 3.12 alone runs its standard-library path.
+
+```powershell
+py -3.12 -m axl build examples/authoring-adamw/model.axl --target stdlib-cpu --model-out examples/authoring-adamw/stdlib-cpu.model.json --brief
+py -3.12 -m axl test examples/authoring-adamw/model.axl --target stdlib-cpu --case stdlib_unseen
+```
+
+The [0.39 acceptance report](ADAMW_ACCEPTANCE.md) includes commands for both backends, measured results and the fresh-author trial.
 
 ## Project guides
 
