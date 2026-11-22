@@ -294,13 +294,20 @@ def _fit(opt, reader, program, torch, env, store):
     from .rows import PORTABLE_SAMPLER, TORCH_SAMPLER, SEQUENTIAL, portable_order
     numeric_recipe = getattr(getattr(opt,"controls",None),"dataset",None)
     sampler = SEQUENTIAL if opt.no_shuffle else (PORTABLE_SAMPLER if numeric_recipe else TORCH_SAMPLER)
+    requested_sampler = getattr(opt, "sampler", None)
+    from .shards import ShardedSplit
+    if requested_sampler:
+        if opt.no_shuffle or store or isinstance(data, ShardedSplit):
+            raise Fault("E-USAGE", "--sampler requires a shuffled, unsharded numeric fit.")
+        sampler = requested_sampler
     if store and not opt.no_shuffle:
         from .text_stream import SAMPLER
         sampler = SAMPLER
     state = load(opt.resume,"axl-fit-1") if opt.resume else None
-    if (state and sampler==PORTABLE_SAMPLER and isinstance(state.get("signature"),dict)
-            and state["signature"].get("sampler")==TORCH_SAMPLER):
-        sampler = TORCH_SAMPLER
+    if state and not requested_sampler and sampler in (PORTABLE_SAMPLER, TORCH_SAMPLER):
+        signature = state.get("signature")
+        if isinstance(signature, dict) and signature.get("sampler") in (PORTABLE_SAMPLER, TORCH_SAMPLER):
+            sampler = signature["sampler"]
     signature = dict(source=reader.source_digest(), dataset=dataset_id, entry=opt.entry,
                      environment=env, optimizer="sgd", lr=opt.lr, momentum=opt.momentum,
                      trainable=sorted(opt.trainable), batch_size=opt.batch_size, seed=opt.seed,
@@ -314,7 +321,6 @@ def _fit(opt, reader, program, torch, env, store):
             signature["base_storage"] = "axlw-1"
     if adapter:
         signature["adapter"] = adapter.contract()
-    from .shards import ShardedSplit
     sharded = isinstance(data,ShardedSplit)
     count = data.rows if sharded or store else len(data.ids)
     controls = getattr(opt,"controls",None)

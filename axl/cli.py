@@ -116,6 +116,9 @@ def options(argv):
     fit.add_argument("--epochs", type=int, required=True)
     fit.add_argument("--seed", type=int, default=0, help="epoch shuffle seed")
     fit.add_argument("--no-shuffle", action="store_true")
+    from .rows import PORTABLE_SAMPLER, TORCH_SAMPLER
+    fit.add_argument("--sampler", choices=(PORTABLE_SAMPLER,TORCH_SAMPLER),
+                     help="Choose the row order for a shuffled, unsharded numeric fit")
     fit.add_argument("--max-steps", type=int, help="pause after this many additional updates")
     fit.add_argument("--checkpoint", type=Path)
     fit.add_argument("--resume", type=Path)
