@@ -78,7 +78,7 @@ class RecipeParity(unittest.TestCase):
         self.assertEqual(e.exception.data["code"],"E-CHECKPOINT")
 
     def test_plan_rejects_unsupported_controls(self):
-        self.src.write_text(self.src.read_text().replace("lr 0.1","optimizer adamw lr 0.1"))
+        self.src.write_text(self.src.read_text().replace("lr 0.1","momentum 0.5 lr 0.1"))
         for action in ("plan","build","probe"):
             r=call(action,self.src,"--target","stdlib-cpu")
             self.assertFalse(r["passed"])
