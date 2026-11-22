@@ -1,0 +1,38 @@
+module trial.paired_readings @v0_2
+
+// Columns map (a, b, c) to 1.5a - 2b + 0.25c and -0.75a + 1.25b + 2c.
+model PairedReadings {
+    params { weights: Tensor[3,2;f64] = zeros }
+    forward[B:dim](p:Self.params,x:Tensor[B,3;f64]) {
+        return x @ p.weights
+    }
+}
+
+fn squared_error[B:dim](p:PairedReadings.params,x:Tensor[B,3;f64],target:Tensor[B,2;f64]) {
+    return tensor_to_scalar(mse(PairedReadings.forward(p,x),target))
+}
+
+training fit_readings {
+    dataset "dataset.json" fields { id "sample" x "sensors" target "readings" }
+    parameters native
+    loss squared_error
+    trainable [p.weights]
+    optimizer adamw
+    weight_decay 0
+    lr 0.08
+    batch_size 6
+    epochs 300
+    seed 47
+    shuffle false
+}
+
+test native_pair for PairedReadings.forward {
+    model "stdlib-cpu.model.json"
+    inputs "held_out.json"
+    assert result ~= [[10,2.75]] atol 0.0001
+}
+test torch_pair for PairedReadings.forward {
+    model "torch-cpu.model.json"
+    inputs "held_out.json"
+    assert result ~= [[10,2.75]] atol 0.0001
+}

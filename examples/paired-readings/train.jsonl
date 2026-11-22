@@ -1,0 +1,6 @@
+{"sample":"train0","sensors":[1,0,0],"readings":[1.5,-0.75]}
+{"sample":"train1","sensors":[-1,0,0],"readings":[-1.5,0.75]}
+{"sample":"train2","sensors":[0,1,0],"readings":[-2,1.25]}
+{"sample":"train3","sensors":[0,-1,0],"readings":[2,-1.25]}
+{"sample":"train4","sensors":[0,0,1],"readings":[0.25,2]}
+{"sample":"train5","sensors":[0,0,-1],"readings":[-0.25,-2]}
