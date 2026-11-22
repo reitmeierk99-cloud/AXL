@@ -154,7 +154,8 @@ fn decode[B:dim,C:dim](logits:Tensor[B,C;f64]){return argmax_class(logits)}
                 "--batch-size",recipe.batch_size,"--lr",recipe.lr,"--momentum",recipe.momentum,
                 "--seed",recipe.seed,"--trainable","p.*")
         split = process(*args,"--resume",mid,"--max-steps",1,"--checkpoint",resumed,"--model-out",a)
-        whole = process(*args,"--max-steps",2,"--checkpoint",direct,"--model-out",b)
+        whole = process(*args,"--sampler",checkpoint["signature"]["sampler"],
+                        "--max-steps",2,"--checkpoint",direct,"--model-out",b)
         self.assertEqual(split["steps"],whole["steps"][1:])
         self.assertEqual(resumed.read_bytes(),direct.read_bytes())
         self.assertEqual(a.read_bytes(),b.read_bytes())

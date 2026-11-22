@@ -8,6 +8,7 @@ from axl.cli import command, options
 from axl.compiler import Reader
 from axl.inspection import render
 from axl.ir import Fault
+from axl.rows import PORTABLE_SAMPLER
 
 
 EX = Path(__file__).resolve().parents[1] / "examples"
@@ -25,7 +26,7 @@ class AuthoringTests(unittest.TestCase):
             build = invoke("build", SOURCE, "--model-out", model)
             fit = invoke("fit", SOURCE, "--entry", "objective", "--dataset", EX / "jobs.dataset.json",
                          "--trainable", "p.w", "--lr", ".065", "--momentum", ".6", "--epochs", 25,
-                         "--batch-size", 4, "--seed", 19, "--model-out", ref)
+                         "--batch-size", 4, "--seed", 19, "--sampler", PORTABLE_SAMPLER, "--model-out", ref)
             self.assertEqual(build["metrics"], fit["metrics"])
             self.assertEqual(model.read_bytes(), ref.read_bytes())
             opts = [SOURCE, "--entry", "JobTime.forward", "--model", model, "--inputs", EX / "jobs.new.json"]
