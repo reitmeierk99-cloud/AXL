@@ -1,0 +1,7 @@
+module qwen.performance @v0_2
+benchmark decode {
+    source "text.axl" profile "tiny" weights pretrained
+    reference transformers_qwen35_text inputs "benchmark-prompts.json"
+    tokens 64 repeats 3 atol 2e-6 rtol 1e-5
+}
+

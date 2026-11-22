@@ -1,0 +1,82 @@
+module qwen.text @v0_2
+import "dimensions.axl"
+runtime cpu f32
+
+fn unit[B:dim,T:dim](x:Tensor[B,T,Width;f64],s:Tensor[Width;f64]) {
+    return rms_norm(x,one_plus(s),axis=Width,eps=1e-6)
+}
+model FF {
+    params { gate:Tensor[Width,Hidden;f64], up:Tensor[Width,Hidden;f64], down:Tensor[Hidden,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        return (silu(x @ p.gate) * (x @ p.up)) @ p.down
+    }
+}
+model LinearBlock {
+    params { pre:Tensor[Width;f64], post:Tensor[Width;f64], ff:FF.params,
+             qkv:Tensor[Width,QKV;f64], conv:Tensor[QKV,1,Kernel;f64],
+             z:Tensor[Width,VWidth;f64], a:Tensor[Width,VH;f64], b:Tensor[Width,VH;f64],
+             log_a:Tensor[VH;f64], dt:Tensor[VH;f64], norm:Tensor[Value;f64], out:Tensor[VWidth,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = unit(x,p.pre)
+        let mixed = silu(causal_conv1d(n @ p.qkv,p.conv))
+        let q = expand_kv_heads(split_heads(slice_last(mixed,0,KWidth),KH,Key),VH)
+        let k = expand_kv_heads(split_heads(slice_last(mixed,KWidth,KWidth),KH,Key),VH)
+        let v = split_heads(slice_last(mixed,TwiceK,VWidth),VH,Value)
+        let state = gated_delta(q,k,v,delta_decay(n @ p.a,p.log_a,p.dt),sigmoid(n @ p.b))
+        let z = split_heads(n @ p.z,VH,Value)
+        let gated = rms_norm(state,p.norm,axis=Value,eps=1e-6) * silu(z)
+        let skip = x + (merge_heads(gated) @ p.out)
+        return skip + FF.forward(p.ff,unit(skip,p.post))
+    }
+}
+model FullBlock {
+    params { pre:Tensor[Width;f64], post:Tensor[Width;f64], ff:FF.params, q:Tensor[Width,QGate;f64],
+             k:Tensor[Width,KVFull;f64], v:Tensor[Width,KVFull;f64], o:Tensor[QWidth,Width;f64],
+             qnorm:Tensor[Head;f64], knorm:Tensor[Head;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = unit(x,p.pre)
+        let qg = split_heads(n @ p.q,Heads)
+        let q = rms_norm(slice_last(qg,0,Head),one_plus(p.qnorm),axis=Head,eps=1e-6)
+        let k = rms_norm(split_heads(n @ p.k,KV,Head),one_plus(p.knorm),axis=Head,eps=1e-6)
+        let attn = causal_weights(rope(q,Rotary,10000000),expand_kv_heads(rope(k,Rotary,10000000),Heads))
+        let v = expand_kv_heads(split_heads(n @ p.v,KV,Head),Heads)
+        let gated = batch_matmul(attn,v) * sigmoid(slice_last(qg,Head,Head))
+        let skip = x + (merge_heads(gated) @ p.o)
+        return skip + FF.forward(p.ff,unit(skip,p.post))
+    }
+}
+model QwenText {
+    params { embed:Tensor[Vocab,Width;f64],
+             stack l = [LinearBlock,LinearBlock,LinearBlock,FullBlock] * 8,
+             norm:Tensor[Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = embedding(tokens,p.embed)
+        return unit(stack(l,p,x),p.norm) @ transpose(p.embed,[1,0])
+    }
+}
+weights pretrained for QwenText.forward {
+    source "model.safetensors.index.json" format safetensors_index
+    namespace "model.language_model."
+    map p.embed = "model.language_model.embed_tokens.weight"
+    map p.norm = "model.language_model.norm.weight"
+    map p.l*.pre = "model.language_model.layers.*.input_layernorm.weight"
+    map p.l*.post = "model.language_model.layers.*.post_attention_layernorm.weight"
+    map p.l*.ff.gate = "model.language_model.layers.*.mlp.gate_proj.weight" transpose
+    map p.l*.ff.up = "model.language_model.layers.*.mlp.up_proj.weight" transpose
+    map p.l*.ff.down = "model.language_model.layers.*.mlp.down_proj.weight" transpose
+    map p.l*.qkv = "model.language_model.layers.*.linear_attn.in_proj_qkv.weight" transpose
+    map p.l*.conv = "model.language_model.layers.*.linear_attn.conv1d.weight"
+    map p.l*.z = "model.language_model.layers.*.linear_attn.in_proj_z.weight" transpose
+    map p.l*.a = "model.language_model.layers.*.linear_attn.in_proj_a.weight" transpose
+    map p.l*.b = "model.language_model.layers.*.linear_attn.in_proj_b.weight" transpose
+    map p.l*.log_a = "model.language_model.layers.*.linear_attn.A_log"
+    map p.l*.dt = "model.language_model.layers.*.linear_attn.dt_bias"
+    map p.l*.norm = "model.language_model.layers.*.linear_attn.norm.weight"
+    map p.l*.out = "model.language_model.layers.*.linear_attn.out_proj.weight" transpose
+    map p.l*.o = "model.language_model.layers.*.self_attn.o_proj.weight" transpose
+    map p.l*.q = "model.language_model.layers.*.self_attn.q_proj.weight" transpose
+    map p.l*.k = "model.language_model.layers.*.self_attn.k_proj.weight" transpose
+    map p.l*.v = "model.language_model.layers.*.self_attn.v_proj.weight" transpose
+    map p.l*.qnorm = "model.language_model.layers.*.self_attn.q_norm.weight"
+    map p.l*.knorm = "model.language_model.layers.*.self_attn.k_norm.weight"
+}

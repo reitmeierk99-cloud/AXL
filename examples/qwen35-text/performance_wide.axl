@@ -1,0 +1,7 @@
+module qwen.wide_performance @v0_2
+benchmark decode {
+    source "text.axl" profile "wide" weights pretrained
+    reference transformers_qwen35_text inputs "benchmark-prompts.json"
+    synthetic_seed 3504 tokens 64 repeats 3 atol 2e-6 rtol 1e-5
+}
+

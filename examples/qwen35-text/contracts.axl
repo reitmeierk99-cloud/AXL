@@ -1,0 +1,21 @@
+module qwen.contracts @v0_2
+
+deployment checked { checks grouped }
+deployment combined { decode "FF.forward" packed }
+deployment compact { decode "FF.forward" dynamic }
+
+benchmark grouped {
+    source "text.axl" profile "tiny" weights pretrained inputs "contract-inputs.json"
+    reference axl_immediate candidate checked policy strict tokens 8 repeats 6
+    accept { min_speedup 1.05 max_extra_weight_bytes 0 }
+}
+benchmark packed {
+    source "text.axl" profile "tiny" weights pretrained inputs "contract-inputs.json"
+    reference axl_grouped candidate combined policy strict tokens 8 repeats 6
+    accept { min_speedup 1.15 max_extra_weight_bytes 98304 }
+}
+benchmark int8_fixture {
+    source "text.axl" profile "tiny" weights pretrained inputs "contract-inputs.json"
+    reference axl_grouped candidate compact policy approximate tokens 8 repeats 4
+    accept { min_top1 0.99 max_mean_kl 0.001 min_task_accuracy 0.9 }
+}
