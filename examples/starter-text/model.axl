@@ -1,0 +1,20 @@
+module starter.text @v0_2
+dim Vocab = 259
+model Bigram {
+    params { table:Tensor[Vocab,Vocab;f64] = zeros }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        return embedding(tokens,p.table)
+    }
+}
+fn loss[B:dim,T:dim](p:Bigram.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(Bigram.forward(p,tokens),targets,mask)
+}
+text bytes { tokenizer utf8_bytes documents lines padding right context 8 }
+training fit_data {
+    corpus "train.jsonl" validation "validation.jsonl" fields { document "message" }
+    parameters native text bytes loss loss trainable [p.table]
+    lr 0.2 batch_size 2 epochs 4 seed 17 shuffle true
+}
+generation complete for Bigram.forward {
+    text bytes model "trained.json" strategy greedy max_new_tokens 4
+}
