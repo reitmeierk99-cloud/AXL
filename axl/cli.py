@@ -224,6 +224,7 @@ def options(argv):
     shard.add_argument("--out",type=Path,required=True)
     test = actions.add_parser("test", help="run native numeric and gradient assertions")
     test.add_argument("source", type=Path)
+    test.add_argument("--target",choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
     test.add_argument("--case", help="run one named test")
     test.add_argument("--text", action="store_true", help="show a human-readable report")
     for action in ("edit", "undo"):
@@ -298,7 +299,7 @@ def command(opt):
         from .portable import NAME, OPS as PORTABLE_OPS
         return dict(version=__version__,devices={"cpu":["f64","f32"]},default="cpu f64",
                     backends={"torch-cpu":{"precision":["f32","f64"]},NAME:{"precision":["f64"],
-                                "commands":["run","train","build","predict","probe"],"recipes":"unsharded numeric f64 SGD or AdamW",
+                                "commands":["run","train","build","predict","probe","test"],"recipes":"unsharded numeric f64 SGD or AdamW",
                                 "optimizer":"sgd","recipe_optimizers":["sgd","adamw"],"operators":sorted(PORTABLE_OPS)}},
                     decode={"modes":["full","incremental"],"state":"request-local","device":"cpu",
                             "compact_grouped_kv":True,"last_position_projection":True},
@@ -420,6 +421,9 @@ def compiled_command(opt,reader,program,revision=None):
         from .dataset import upgrade_model
         return upgrade_model(opt, reader)
     if opt.action == "test":
+        if opt.target == "stdlib-cpu":
+            from .portable_testing import run_cases
+            return run_cases(reader, program, opt.case)
         from .testing import run_cases
         return run_cases(reader, program, opt.case)
     if opt.action=="check":

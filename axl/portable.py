@@ -64,7 +64,7 @@ def run(opt,reader,program):
     return run_inputs(opt,reader,program,raw)
 
 
-def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0):
+def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_array=False):
     if reader.precision!="f64":
         raise Fault("E-CAPABILITY",f"{NAME} supports f64.")
     if opt.entry not in program:
@@ -100,7 +100,8 @@ def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0):
         return nested(a.shape,iter(d.value for d in a.data))
     env = dict(backend=NAME,device="cpu",dtype="f64")
     if opt.action=="run":
-        return dict(entry=fn.name,result=as_list(forward()),environment=env)
+        result = forward()
+        return result if return_array else dict(entry=fn.name,result=as_list(result),environment=env)
     if fn.result not in (None,()) or opt.steps<1 or not math.isfinite(opt.lr) or opt.lr<=0:
         raise Fault("E-USAGE","Train a scalar loss using positive steps and learning rate.")
     if opt.model_out:

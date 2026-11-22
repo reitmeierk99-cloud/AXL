@@ -59,14 +59,19 @@ def parameter_tree(fn, values):
 def predict(opt,reader,program):
     if opt.adapter or opt.entry not in program:
         raise Fault("E-CAPABILITY","Choose a declared prediction entry without an adapter.")
-    model = load(opt.model,"axl-model-2")
     fn = program[opt.entry]
-    validate_saved(model,reader,fn,ENV)
     inputs = read_json(opt.inputs)
+    inputs, step = saved_inputs(opt.model, reader, fn, inputs)
+    result = run_inputs(SimpleNamespace(action="run",entry=fn.name),reader,program,inputs)
+    return dict(entry=fn.name,model_step=step,result=result["result"],environment=ENV)
+
+
+def saved_inputs(path, reader, fn, inputs):
+    model = load(path,"axl-model-2")
+    validate_saved(model,reader,fn,ENV)
     if not isinstance(inputs,dict) or inputs.keys() & model["parameters"].keys():
         raise Fault("E-INPUT","Expected data columns without model weights.")
-    result = run_inputs(SimpleNamespace(action="run",entry=fn.name),reader,program,inputs|model["parameters"])
-    return dict(entry=fn.name,model_step=model["step"],result=result["result"],environment=ENV)
+    return inputs | model["parameters"], model["step"]
 
 
 def build(opt,reader,program):

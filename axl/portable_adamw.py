@@ -1,5 +1,6 @@
 """Decoupled AdamW for the standard-library numeric recipe backend."""
 import math
+import sys
 from .ir import Fault
 
 
@@ -38,8 +39,9 @@ class PortableAdamW:
             for name, initial in table.items():
                 item = saved[field][name]
                 if (not isinstance(item, dict) or item.keys() != {"shape","data"} or
-                        item["shape"] != list(self.shapes[name]) or not isinstance(item["data"],list) or
+                        not isinstance(item["shape"], list) or any(type(n) is not int for n in item["shape"]) or
+                        item["shape"] != list(self.shapes[name]) or not isinstance(item["data"], list) or
                         len(item["data"]) != len(initial) or any(type(x) not in (float,int) or
-                        not math.isfinite(x) or (field=="second" and x<0) for x in item["data"])):
+                        not -sys.float_info.max <= x <= sys.float_info.max or (field == "second" and x < 0) for x in item["data"])):
                     raise Fault("E-CHECKPOINT", "Invalid AdamW moment.", "resume", parameter=name, field=field)
                 table[name] = item["data"].copy()
