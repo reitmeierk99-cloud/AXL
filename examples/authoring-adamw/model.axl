@@ -1,0 +1,39 @@
+module trial.three_channel @v0_2
+
+// Calibration target = 1.25 * warm - 0.75 * cool + 2.5 * flow.
+model Calibration {
+    params { gains: Tensor[3,1;f64] = zeros }
+    forward[B:dim](p:Self.params,x:Tensor[B,3;f64]) {
+        return x @ p.gains
+    }
+}
+
+fn error[B:dim](p:Calibration.params,x:Tensor[B,3;f64],target:Tensor[B,1;f64]) {
+    return tensor_to_scalar(mse(Calibration.forward(p,x),target))
+}
+
+training calibrate {
+    dataset "dataset.json" fields { id "sample" x "channels" target "reading" }
+    parameters native
+    loss error
+    trainable [p.gains]
+    optimizer adamw
+    weight_decay 0
+    lr 0.1
+    batch_size 6
+    epochs 160
+    seed 31
+    shuffle true
+}
+
+test torch_unseen for Calibration.forward {
+    model "torch-cpu.model.json"
+    inputs "unseen.json"
+    assert result ~= [[4.5]] atol 0.002
+}
+
+test stdlib_unseen for Calibration.forward {
+    model "stdlib-cpu.model.json"
+    inputs "unseen.json"
+    assert result ~= [[4.5]] atol 0.002
+}

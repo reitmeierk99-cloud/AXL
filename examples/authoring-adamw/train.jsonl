@@ -1,0 +1,6 @@
+{"sample":"warm-plus","channels":[1,0,0],"reading":[1.25]}
+{"sample":"cool-plus","channels":[0,1,0],"reading":[-0.75]}
+{"sample":"flow-plus","channels":[0,0,1],"reading":[2.5]}
+{"sample":"warm-minus","channels":[-1,0,0],"reading":[-1.25]}
+{"sample":"cool-minus","channels":[0,-1,0],"reading":[0.75]}
+{"sample":"flow-minus","channels":[0,0,-1],"reading":[-2.5]}
