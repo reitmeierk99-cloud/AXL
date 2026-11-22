@@ -2,6 +2,8 @@
 
 Python 3.12.14 on Windows ran the CPU f64 tests. The reference backend used PyTorch 2.7.1+cpu. A second Python 3.12.14 environment without PyTorch completed training, model reload and a held-out AXL assertion. All training data are local.
 
+The full unittest suite in a clean local Git worktree ran 251 tests in 347.478 seconds. 247 passed, including the fresh-checkout replay. Four optional Qwen reference/tokenizer tests skipped because their extra packages were absent. Reproduce with `python -m unittest discover -s tests -v`. The checkout preserves raw example bytes so Windows line-ending settings do not change pinned digests.
+
 ## Optimizer evidence
 
 | Check | Observed result |
@@ -56,10 +58,22 @@ $p = "examples/authoring-baseline"
 & $py -m axl test "$p/model.axl" --case unseen_combination
 ```
 
+## Fresh author after the assertion fix
+
+A third independent Codex session used the finished checkout to write [a three-input, two-output model](examples/paired-readings/model.axl) with two new linear rules. The author declared an absolute tolerance of `0.0001` before training. For the reserved row `[2,-3,4]`, the expected outputs were `[10,2.75]`. After 300 AdamW updates, the standard-library backend returned `[10.000000718608915,2.7500017717799192]` and PyTorch returned `[10.000000718608913,2.7500017717799192]`. Both saved-model assertions passed on the first authored draft. There were zero failed AXL commands, source edits or requests for assistance. The standard-library build, reload and assertion ran with Python site-packages disabled. The author identified an outdated sentence about the assertion runner in the guide, which was corrected.
+
+```powershell
+$p = "examples/paired-readings"
+& $py -S -m axl build "$p/model.axl" --target stdlib-cpu --model-out "$p/stdlib-cpu.model.json" --brief
+& $py -S -m axl test "$p/model.axl" --target stdlib-cpu --case native_pair
+& $py -m axl build "$p/model.axl" --target torch-cpu --model-out "$p/torch-cpu.model.json" --brief
+& $py -m axl test "$p/model.axl" --target torch-cpu --case torch_pair
+```
+
 ## Repeat the independent trial
 
 Give a fresh coding agent the repository checkout, a working interpreter, and the following task. Use a new sensor rule and a new reserved input on each run.
 
 > Using only this checkout, write a new three-input regression model and numeric fixtures. Declare the model, loss, selected parameters, AdamW recipe and a held-out numerical assertion in AXL. Use a known linear rule and reserve a row outside both training and validation. Choose the tolerance before training. Train the same source on both CPU backends, reload both artifacts and compare their predictions. Check cross-backend training and fresh-process restart. Record the commands, attempts, edits, undocumented guesses and help required.
 
-Two trials establish feasibility on these tasks. They do not measure average authoring speed or token savings. Portable training currently covers constant-rate, unsharded numeric f64 recipes and the operators in the [language reference](AXL_REFERENCE.md). Each target owns its checkpoint format. Both targets trained on CPU.
+The trials establish feasibility on these tasks. Authoring speed and token savings would require a larger controlled comparison. Portable training currently covers constant-rate, unsharded numeric f64 recipes and the operators in the [language reference](AXL_REFERENCE.md). Each target owns its checkpoint format. Both targets trained on CPU.

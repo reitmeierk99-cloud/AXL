@@ -1,6 +1,6 @@
 # Write your first AXL program
 
-Run commands from the repository root. Use Python 3.12.x. The examples below use `python`; on Windows replace it with `py -3.12` or the full path to your Python 3.12 executable. The first two sections work from the checkout with the Python standard library. To run AXL's assertion runner or text training, use the [PyTorch CPU setup](Runtime-Quickstart.md#train-a-new-project). [Implemented language reference](AXL_REFERENCE.md) · [Compiler](axl/compiler.py) · [Example directory](examples)
+Run commands from the repository root. Use Python 3.12.x. The examples below use `python`; on Windows replace it with `py -3.12` or the full path to your Python 3.12 executable. Python's standard library runs the first two sections and literal result assertions on the standard-library target. For gradient assertions or text training, use the [PyTorch CPU setup](Runtime-Quickstart.md#train-a-new-project). [Implemented language reference](AXL_REFERENCE.md) · [Compiler](axl/compiler.py) · [Example directory](examples)
 
 ## 1. Write, run and change a function
 
