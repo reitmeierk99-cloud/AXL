@@ -1,0 +1,136 @@
+module tutorial.hybrid13 @v0_2
+config "config.json" sha256 "3e85657d38b9643894be6f8ea6500c9deadf0f655d55722dea630e988695c70e"
+dim Vocab = config.vocab_size
+dim Width = config.hidden_size
+dim Hidden = config.intermediate_size
+dim Heads = config.num_attention_heads
+dim KV = config.num_key_value_heads
+dim Head = config.head_dim
+dim Rotary = config.rotary_dim
+dim Key = config.linear_key_head_dim
+dim Value = config.linear_value_head_dim
+dim KH = config.linear_num_key_heads
+dim VH = config.linear_num_value_heads
+dim KWidth = KH * Key
+dim VWidth = VH * Value
+dim TwiceK = 2 * KWidth
+dim QKV = config.linear_conv_channels
+dim QGate = 2 * Heads * Head
+dim QWidth = Heads * Head
+dim KVFull = KV * Head
+dim Kernel = config.linear_conv_kernel_dim
+
+text pieces {
+    tokenizer "tokenizer.json" sha256 "503f212c925c451aa31858541865ea1d4729afcc02b808eb970f332d75307134"
+    documents lines padding right context 24
+    bos 0 eos 1 pad 2
+}
+
+fn unit[B:dim,T:dim](x:Tensor[B,T,Width;f64],s:Tensor[Width;f64]) {
+    return rms_norm(x,one_plus(s),axis=Width,eps=1e-6)
+}
+model FF {
+    params { gate:Tensor[Width,Hidden;f64], up:Tensor[Width,Hidden;f64], down:Tensor[Hidden,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        return (silu(x @ p.gate) * (x @ p.up)) @ p.down
+    }
+}
+model LinearBlock {
+    params { pre:Tensor[Width;f64], post:Tensor[Width;f64], ff:FF.params,
+             qkv:Tensor[Width,QKV;f64], conv:Tensor[QKV,1,Kernel;f64],
+             z:Tensor[Width,VWidth;f64], a:Tensor[Width,VH;f64], b:Tensor[Width,VH;f64],
+             log_a:Tensor[VH;f64], dt:Tensor[VH;f64], norm:Tensor[Value;f64], out:Tensor[VWidth,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = unit(x,p.pre)
+        let mixed = silu(causal_conv1d(n @ p.qkv,p.conv))
+        let q = expand_kv_heads(split_heads(slice_last(mixed,0,KWidth),KH,Key),VH)
+        let k = expand_kv_heads(split_heads(slice_last(mixed,KWidth,KWidth),KH,Key),VH)
+        let v = split_heads(slice_last(mixed,TwiceK,VWidth),VH,Value)
+        let state = gated_delta(q,k,v,delta_decay(n @ p.a,p.log_a,p.dt),sigmoid(n @ p.b))
+        let z = split_heads(n @ p.z,VH,Value)
+        let gated = rms_norm(state,p.norm,axis=Value,eps=1e-6) * silu(z)
+        let skip = x + (merge_heads(gated) @ p.out)
+        return skip + FF.forward(p.ff,unit(skip,p.post))
+    }
+}
+model FullBlock {
+    params { pre:Tensor[Width;f64], post:Tensor[Width;f64], ff:FF.params, q:Tensor[Width,QGate;f64],
+             k:Tensor[Width,KVFull;f64], v:Tensor[Width,KVFull;f64], o:Tensor[QWidth,Width;f64],
+             qnorm:Tensor[Head;f64], knorm:Tensor[Head;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = unit(x,p.pre)
+        let qg = split_heads(n @ p.q,Heads)
+        let q = rms_norm(slice_last(qg,0,Head),one_plus(p.qnorm),axis=Head,eps=1e-6)
+        let k = rms_norm(split_heads(n @ p.k,KV,Head),one_plus(p.knorm),axis=Head,eps=1e-6)
+        let attn = causal_weights(rope(q,Rotary,10000000),expand_kv_heads(rope(k,Rotary,10000000),Heads))
+        let v = expand_kv_heads(split_heads(n @ p.v,KV,Head),Heads)
+        let gated = batch_matmul(attn,v) * sigmoid(slice_last(qg,Head,Head))
+        let skip = x + (merge_heads(gated) @ p.o)
+        return skip + FF.forward(p.ff,unit(skip,p.post))
+    }
+}
+model Hybrid {
+    params { embed:Tensor[Vocab,Width;f64], l0:LinearBlock.params, l1:LinearBlock.params,
+             l2:LinearBlock.params, l3:FullBlock.params, norm:Tensor[Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = embedding(tokens,p.embed)
+        let h0 = LinearBlock.forward(p.l0,x)
+        let h1 = LinearBlock.forward(p.l1,h0)
+        let h2 = LinearBlock.forward(p.l2,h1)
+        let h3 = FullBlock.forward(p.l3,h2)
+        return unit(h3,p.norm) @ transpose(p.embed,[1,0])
+    }
+}
+fn loss[B:dim,T:dim](p:Hybrid.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(Hybrid.forward(p,tokens),targets,mask)
+}
+weights pretrained for Hybrid.forward {
+    source "model.safetensors.index.json" format safetensors_index text pieces
+    inventory_sha256 "211bec17170e1a9a5146622a1407fda181d2563b140d95314eebc9406fc481e9"
+    map p.embed = "model.embed_tokens.weight"
+    tie "lm_head.weight" = p.embed
+    map p.norm = "model.norm.weight"
+    map p.l*.pre = "model.layers.*.input_layernorm.weight"
+    map p.l*.post = "model.layers.*.post_attention_layernorm.weight"
+    map p.l*.ff.gate = "model.layers.*.mlp.gate_proj.weight" transpose
+    map p.l*.ff.up = "model.layers.*.mlp.up_proj.weight" transpose
+    map p.l*.ff.down = "model.layers.*.mlp.down_proj.weight" transpose
+    map p.l*.qkv = "model.layers.*.linear_attn.in_proj_qkv.weight" transpose
+    map p.l*.conv = "model.layers.*.linear_attn.conv1d.weight"
+    map p.l*.z = "model.layers.*.linear_attn.in_proj_z.weight" transpose
+    map p.l*.a = "model.layers.*.linear_attn.in_proj_a.weight" transpose
+    map p.l*.b = "model.layers.*.linear_attn.in_proj_b.weight" transpose
+    map p.l*.log_a = "model.layers.*.linear_attn.A_log"
+    map p.l*.dt = "model.layers.*.linear_attn.dt_bias"
+    map p.l*.norm = "model.layers.*.linear_attn.norm.weight"
+    map p.l*.out = "model.layers.*.linear_attn.out_proj.weight" transpose
+    map p.l3.o = "model.layers.3.self_attn.o_proj.weight" transpose
+    map p.l3.q = "model.layers.3.self_attn.q_proj.weight" transpose
+    map p.l3.k = "model.layers.3.self_attn.k_proj.weight" transpose
+    map p.l3.v = "model.layers.3.self_attn.v_proj.weight" transpose
+    map p.l3.qnorm = "model.layers.3.self_attn.q_norm.weight"
+    map p.l3.knorm = "model.layers.3.self_attn.k_norm.weight"
+}
+training adapt {
+    corpus "train.txt" validation "valid.txt" from_weights pretrained text pieces
+    loss loss trainable [p.norm] optimizer adamw weight_decay 0 lr 0.02
+    batch_size 2 epochs 3 shuffle false
+}
+adapter tune for Hybrid.forward { lora [p.l3.q,p.l3.v] rank 2 alpha 2 }
+training low_rank {
+    corpus "train.txt" validation "valid.txt" from_weights pretrained text pieces
+    loss loss adapter tune optimizer adamw weight_decay 0 lr 0.005
+    batch_size 2 epochs 3 shuffle false seed 13
+}
+merge standalone for tune {
+    base "base.json" adapter "low_rank.json" verify_inputs "prompt.json"
+}
+generation answer for Hybrid.forward { text pieces strategy greedy max_new_tokens 3 }
+evaluation held for generation answer {
+    split adapt.validation prompt through first ">" expect remaining_text then eos
+}
+workflow local {
+    trained = build adapt
+    checked = validate adapt using trained.model loss_at_most 10
+    released = release Hybrid.forward using trained.model after checked
+}
