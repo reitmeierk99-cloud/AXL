@@ -1,0 +1,26 @@
+# AXL
+
+AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.38.0**. Programs use the source-language tag `@v0_2`.
+
+## Start here
+
+- [Runtime quickstart](Runtime-Quickstart.md) covers installation, the first program, numeric training and disk-backed text training.
+- [Implemented language reference](AXL_REFERENCE.md) describes working syntax, backend coverage and the runtime paths of fixtures and tests.
+- [Contributor and AI handoff](AGENTS.md) explains how to resume work. The [roadmap](AXL_Roadmap.md) lists open engineering work and its acceptance criteria.
+- [Deployment contracts](CONTRACTS.md) and [measured release results](TEST_RESULTS.json) describe what was verified.
+
+## Experiments and history
+
+- [Qwen text decoder experiments](qwen35-text-README.md) and [tokenizer fixture](qwen35-tokenizer-README.md)
+- [Original linear prediction demo](Original-Linear-Demo-README.md)
+- [Milestone notes](MILESTONE_NOTES.md) and [roadmap history](ROADMAP_HISTORY.md)
+
+## Language design archive
+
+The following documents preserve the language's design history. Check the implemented reference above for current runtime behavior.
+
+- [Original AXL specification](AXL_Specification.md)
+- [Proposed language improvements](AXL_Proposed_Improvements.md)
+- [Proposals for building AI models](AXL_AI_Model_Design_Proposals.md)
+- [Consolidated v0.2 language specification](AXL_Language_Specification_v0.2.md)
+- [Original backend prompt and requirements](AXL_Backend_Prompt_and_Remaining_Requirements.md)
