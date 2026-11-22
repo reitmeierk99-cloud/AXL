@@ -1,0 +1,61 @@
+module tutorial.decoder @v0_2
+
+dim Width = 12
+dim Heads = 2
+dim Hidden = 2 * Width
+
+fn norm[B:dim,T:dim](x:Tensor[B,T,Width;f64], scale:Tensor[Width;f64]) {
+    return rms_norm(x,scale,axis=Width,eps=1e-5)
+}
+
+fn weights[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64]) {
+    let queries = split_heads(x @ q,Heads)
+    let keys = split_heads(x @ k,Heads)
+    return causal_weights(queries,keys)
+}
+
+fn context[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64], v:Tensor[Width,Width;f64]) {
+    let attention = weights(x,q,k)
+    let values = split_heads(x @ v,Heads)
+    return merge_heads(batch_matmul(attention,values))
+}
+
+model DecoderBlock {
+    params { attn_scale:Tensor[Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64],
+             v:Tensor[Width,Width;f64], out:Tensor[Width,Width;f64], ff_scale:Tensor[Width;f64],
+             up:Tensor[Width,Hidden;f64], down:Tensor[Hidden,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) -> Tensor[B,T,Width;f64] {
+        let n = norm(x,p.attn_scale)
+        let a = context(n,p.q,p.k,p.v)
+        let residual = x + (a @ p.out)
+        let hidden = relu(norm(residual,p.ff_scale) @ p.up)
+        return residual + (hidden @ p.down)
+    }
+}
+
+fn attention[B:dim,T:dim](p:DecoderBlock.params,x:Tensor[B,T,Width;f64]) {
+    return weights(norm(x,p.attn_scale),p.q,p.k)
+}
+
+fn loss[B:dim,T:dim](p:DecoderBlock.params,x:Tensor[B,T,Width;f64]) {
+    let y = DecoderBlock.forward(p,x)
+    return sum_all(y*y)
+}
+
+test future_tokens for DecoderBlock.forward {
+    inputs "decoder.json"
+    let changed = rerun(x[0,2]=[7,6,5,4,3,2,1,0,-1,-2,-3,-4])
+    assert changed == result through 1
+}
+
+test derivatives for loss {
+    inputs "decoder.json"
+    verify grad(p.attn_scale[2])
+    verify grad(p.q[2,3])
+    verify grad(p.k[3,2])
+    verify grad(p.v[4,1])
+    verify grad(p.out[1,5])
+    verify grad(p.ff_scale[4])
+    verify grad(p.up[2,6])
+    verify grad(p.down[6,2])
+}

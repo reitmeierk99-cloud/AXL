@@ -1,0 +1,66 @@
+[
+  {
+    "prompt": "PACK PIN/1/EAST -> ",
+    "completion": "EAST"
+  },
+  {
+    "prompt": "PACK PIN/2/SOUTH -> ",
+    "completion": "SOUTH"
+  },
+  {
+    "prompt": "PACK PIN/10/NORTH -> ",
+    "completion": "NORTH"
+  },
+  {
+    "prompt": "PACK PIN/20/WEST -> ",
+    "completion": "WEST"
+  },
+  {
+    "prompt": "PACK CAP/1/SOUTH -> ",
+    "completion": "SOUTH"
+  },
+  {
+    "prompt": "PACK CAP/2/NORTH -> ",
+    "completion": "NORTH"
+  },
+  {
+    "prompt": "PACK CAP/10/WEST -> ",
+    "completion": "WEST"
+  },
+  {
+    "prompt": "PACK CAP/20/EAST -> ",
+    "completion": "EAST"
+  },
+  {
+    "prompt": "PACK BOLT/1/NORTH -> ",
+    "completion": "NORTH"
+  },
+  {
+    "prompt": "PACK BOLT/2/WEST -> ",
+    "completion": "WEST"
+  },
+  {
+    "prompt": "PACK BOLT/10/EAST -> ",
+    "completion": "EAST"
+  },
+  {
+    "prompt": "PACK BOLT/20/SOUTH -> ",
+    "completion": "SOUTH"
+  },
+  {
+    "prompt": "PACK SEAL/1/WEST -> ",
+    "completion": "WEST"
+  },
+  {
+    "prompt": "PACK SEAL/2/EAST -> ",
+    "completion": "EAST"
+  },
+  {
+    "prompt": "PACK SEAL/10/SOUTH -> ",
+    "completion": "SOUTH"
+  },
+  {
+    "prompt": "PACK SEAL/20/NORTH -> ",
+    "completion": "NORTH"
+  }
+]

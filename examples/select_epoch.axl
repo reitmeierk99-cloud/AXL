@@ -1,0 +1,28 @@
+module tutorial.selection @v0_2
+
+model Line {
+    params { w: Tensor[1,1;f64] = zeros }
+    forward[B:dim](p:Self.params,x:Tensor[B,1;f64]) { return x @ p.w }
+}
+fn error[B:dim](p:Line.params,x:Tensor[B,1;f64],target:Tensor[B,1;f64]) {
+    return tensor_to_scalar(mse(Line.forward(p,x),target))
+}
+training fit_line {
+    dataset "selection.data.json"
+    parameters native
+    loss error
+    trainable [p.*]
+    batch_size 2
+    accumulate 3
+    epochs 12
+    lr 0.25
+    shuffle false
+    select min loss
+    patience 2
+}
+workflow choose {
+    trained = build fit_line
+    checked = validate fit_line using trained.model loss_at_most 0.01
+    ready = release Line.forward using trained.model after checked
+    audited = holdout fit_line using trained.model
+}

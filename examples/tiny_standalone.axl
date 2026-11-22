@@ -1,0 +1,10 @@
+module tutorial.external_tiny @v0_2
+
+import "tiny_core.axl"
+
+generation tiny for Tiny.forward {
+    text bytes
+    model "tiny.short.merged.model.json"
+    strategy greedy
+    max_new_tokens 8
+}

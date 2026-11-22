@@ -1,0 +1,31 @@
+module tutorial.jobs_adamw @v0_2
+
+model JobTime {
+    params { w: Tensor[2,1;f64] = zeros }
+    forward[B:dim](p:Self.params,x:Tensor[B,2;f64]) {
+        return x @ p.w
+    }
+}
+
+fn objective[B:dim](p:JobTime.params,x:Tensor[B,2;f64],target:Tensor[B,1;f64]) {
+    return tensor_to_scalar(mse(JobTime.forward(p,x),target))
+}
+
+training estimate {
+    dataset "jobs_native.dataset.json"
+    parameters native
+    loss objective
+    trainable [p.w]
+    optimizer adamw
+    lr 0.08
+    weight_decay 0
+    batch_size 4
+    epochs 80
+    shuffle false
+}
+
+workflow train_and_release {
+    trained = build estimate
+    checked = validate estimate using trained.model loss_at_most 1e-6
+    ready = release JobTime.forward using trained.model after checked
+}

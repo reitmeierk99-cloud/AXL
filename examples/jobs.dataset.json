@@ -1,0 +1,6 @@
+{
+  "format": "axl-dataset-1",
+  "parameters": {"p": {"w": [[0], [0]]}},
+  "train": "jobs.train.json",
+  "validation": "jobs.validation.json"
+}

@@ -1,0 +1,106 @@
+module tutorial.key_value @v0_2
+
+dim Width = 24
+dim Heads = 2
+dim Hidden = 2 * Width
+
+fn norm[B:dim,T:dim](x:Tensor[B,T,Width;f64], scale:Tensor[Width;f64]) {
+    return rms_norm(x,scale,axis=Width,eps=1e-5)
+}
+
+fn weights[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64]) {
+    let queries = split_heads(x @ q,Heads)
+    let keys = split_heads(x @ k,Heads)
+    return causal_weights(queries,keys)
+}
+
+fn context[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64], v:Tensor[Width,Width;f64]) {
+    let attention = weights(x,q,k)
+    let values = split_heads(x @ v,Heads)
+    return merge_heads(batch_matmul(attention,values))
+}
+
+model DecoderBlock {
+    params { attn_scale:Tensor[Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64],
+             v:Tensor[Width,Width;f64], out:Tensor[Width,Width;f64], ff_scale:Tensor[Width;f64],
+             up:Tensor[Width,Hidden;f64], down:Tensor[Hidden,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) -> Tensor[B,T,Width;f64] {
+        let n = norm(x,p.attn_scale)
+        let a = context(n,p.q,p.k,p.v)
+        let residual = x + (a @ p.out)
+        let hidden = relu(norm(residual,p.ff_scale) @ p.up)
+        return residual + (hidden @ p.down)
+    }
+}
+
+dim Vocabulary = 10
+dim Capacity = 7
+
+model KeyValue {
+    params { embed:Tensor[Vocabulary,Width;f64], pos:Tensor[Capacity,Width;f64],
+             first:DecoderBlock.params, second:DecoderBlock.params, head:Tensor[Width,Vocabulary;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) -> Tensor[B,T,Vocabulary;f64] {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        let first = DecoderBlock.forward(p.first,x)
+        let second = DecoderBlock.forward(p.second,first)
+        return second @ p.head
+    }
+}
+
+fn answer[B:dim,T:dim](p:KeyValue.params,tokens:Tensor[B,T;i64],positions:Tensor[B;i64]) {
+    return gather_time(KeyValue.forward(p,tokens),positions)
+}
+
+fn next_token[B:dim,T:dim](p:KeyValue.params,tokens:Tensor[B,T;i64],positions:Tensor[B;i64]) -> Tensor[B;i64] {
+    return argmax_class(answer(p,tokens,positions))
+}
+
+fn loss[B:dim,T:dim](p:KeyValue.params,tokens:Tensor[B,T;i64],positions:Tensor[B;i64],labels:Tensor[B;i64]) {
+    return cross_entropy(answer(p,tokens,positions),labels)
+}
+
+fn score[B:dim,T:dim](p:KeyValue.params,tokens:Tensor[B,T;i64],positions:Tensor[B;i64],labels:Tensor[B;i64]) {
+    return accuracy(answer(p,tokens,positions),labels)
+}
+
+fn pairs[B:dim,T:dim](p:KeyValue.params,tokens:Tensor[B,T;i64],positions:Tensor[B;i64],labels:Tensor[B;i64],pair_ids:Tensor[B;i64]) {
+    return paired_accuracy(answer(p,tokens,positions),labels,pair_ids)
+}
+
+training key_value {
+    dataset "kv.dataset.json"
+    loss loss
+    metric score
+    trainable [p.*]
+    lr 0.035
+    momentum 0.85
+    batch_size 32
+    epochs 75
+    seed 19
+}
+
+test held_out for score {
+    model "kv.model.json"
+    split "kv.validation.json"
+    assert result >= 0.95
+}
+
+test swapped_queries for pairs {
+    model "kv.model.json"
+    split "kv.validation.json"
+    assert result >= 0.90
+}
+
+test prefix_at_four for KeyValue.forward {
+    model "kv.model.json"
+    given tokens = [[0,2,1,3,1,8,9]]
+    let edited = rerun(tokens[0,5:7]=[5,2])
+    assert edited == result through 4
+}
+
+test prefix_at_five for KeyValue.forward {
+    model "kv.model.json"
+    given tokens = [[1,7,0,6,9,1,8]]
+    let edited = rerun(tokens[0,6]=3)
+    assert edited == result through 5
+}

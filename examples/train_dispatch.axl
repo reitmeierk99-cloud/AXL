@@ -1,0 +1,36 @@
+module tutorial.dispatch @v0_2
+
+import "order_model.axl"
+
+training orders {
+    corpus "orders.train.txt"
+    validation "orders.validation.txt"
+    parameters native
+    text order_bytes
+    loss loss
+    metric score
+    trainable [p.*]
+    lr 0.025
+    momentum 0.85
+    batch_size 8
+    epochs 120
+    seed 19
+}
+
+generation dispatch for OrderLM.forward {
+    text order_bytes
+    strategy greedy
+    max_new_tokens 12
+}
+
+evaluation routes for generation dispatch {
+    split orders.validation
+    prompt through first " -> "
+    expect remaining_text then eos
+}
+
+workflow train_and_release {
+    trained = build orders
+    checked = evaluate routes using trained.model
+    ready = release dispatch using trained.model after checked
+}

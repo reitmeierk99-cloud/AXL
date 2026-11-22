@@ -1,0 +1,110 @@
+module tutorial.order_recall @v0_2
+
+dim Width = 12
+dim Capacity = 5
+
+fn positioned[B:dim,T:dim](tokens:Tensor[B,T;i64], embed:Tensor[10,Width;f64], pos:Tensor[Capacity,Width;f64]) {
+    return add_positions(embedding(tokens,embed),pos)
+}
+
+fn attention_map[B:dim,T:dim](x:Tensor[B,T,Width;f64], query:Tensor[Width,Width;f64], key:Tensor[Width,Width;f64]) {
+    let q = x @ query
+    let k = x @ key
+    return causal_weights(q,k)
+}
+
+model OrderRecall {
+    params { embed:Tensor[10,Width;f64], pos:Tensor[Capacity,Width;f64], query:Tensor[Width,Width;f64],
+             key:Tensor[Width,Width;f64], value:Tensor[Width,Width;f64], head:Tensor[Width,4;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) -> Tensor[B,T,4;f64] {
+        let x = positioned(tokens,p.embed,p.pos)
+        let weights = attention_map(x,p.query,p.key)
+        let v = x @ p.value
+        return batch_matmul(weights,v) @ p.head
+    }
+}
+
+fn attention[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64]) {
+    return attention_map(positioned(tokens,p.embed,p.pos),p.query,p.key)
+}
+
+fn query_attention[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64]) {
+    return time_at(attention(p,tokens),-1)
+}
+
+fn classify[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64]) {
+    return time_at(OrderRecall.forward(p,tokens),-1)
+}
+
+fn loss[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64],labels:Tensor[B;i64]) {
+    return cross_entropy(classify(p,tokens),labels)
+}
+
+fn score[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64],labels:Tensor[B;i64]) {
+    return accuracy(classify(p,tokens),labels)
+}
+
+fn pairs[B:dim,T:dim](p:OrderRecall.params,tokens:Tensor[B,T;i64],labels:Tensor[B;i64],pair_ids:Tensor[B;i64]) {
+    return paired_accuracy(classify(p,tokens),labels,pair_ids)
+}
+
+training order_recall {
+    dataset "order.dataset.json"
+    loss loss
+    metric score
+    trainable [p.embed,p.pos,p.query,p.key,p.value,p.head]
+    lr 0.15
+    momentum 0.8
+    batch_size 96
+    epochs 50
+    seed 19
+}
+
+test held_out for score {
+    model "order_recall.model.json"
+    split "order.validation.json"
+    assert result >= 0.95
+}
+
+test swapped_pairs for pairs {
+    model "order_recall.model.json"
+    split "order.validation.json"
+    assert result >= 0.90
+}
+
+test causal_logits for OrderRecall.forward {
+    model "order_recall.model.json"
+    given tokens = [[0,4,1,5,8],[1,4,0,5,9]]
+    let a = rerun(tokens=[[0,6,2,4,9],[1,7,3,6,8]])
+    let b = rerun(tokens=[[0,4,3,6,9],[1,4,1,7,8]])
+    let c = rerun(tokens=[[0,4,1,7,9],[1,4,0,4,8]])
+    let d = rerun(tokens=[[0,4,1,5,9],[1,4,0,5,8]])
+    assert a ~= result through 0 atol 1e-12
+    assert b ~= result through 1 atol 1e-12
+    assert c ~= result through 2 atol 1e-12
+    assert d ~= result through 3 atol 1e-12
+}
+
+fn uniform_mask(q:Tensor[1,3,2;f64],k:Tensor[1,3,2;f64]) {
+    return causal_weights(q,k)
+}
+
+test mask_normalization for uniform_mask {
+    given q = [[[0,0],[0,0],[0,0]]]
+    given k = [[[0,0],[0,0],[0,0]]]
+    assert time_at(result,0) == [[1,0,0]]
+    assert time_at(result,1) == [[0.5,0.5,0]]
+    assert time_at(result,2) ~= [[0.3333333333333333,0.3333333333333333,0.3333333333333333]] atol 1e-15
+}
+
+test derivatives for loss {
+    model "order_recall.model.json"
+    given tokens = [[0,4,1,5,8],[1,4,0,5,9]]
+    given labels = [0,0]
+    verify grad(p.embed[0,2])
+    verify grad(p.pos[2,3])
+    verify grad(p.query[3,4])
+    verify grad(p.key[4,5])
+    verify grad(p.value[5,6])
+    verify grad(p.head[6,1])
+}

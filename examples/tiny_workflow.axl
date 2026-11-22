@@ -1,0 +1,50 @@
+module tutorial.external_tiny @v0_2
+
+import "tiny_core.axl"
+
+adapter task_delta for Tiny.forward {
+    lora [p.block.q, p.block.v] rank 2 alpha 2
+}
+
+training short_sequences {
+    from_model "tiny.imported.model.json"
+    adapter task_delta
+    corpus "tiny.train.txt" validation "tiny.lora.validation.txt"
+    text bytes
+    loss loss
+    lr 0.2 momentum 0.8 batch_size 2 epochs 80 seed 17 shuffle false
+}
+
+generation tiny for Tiny.forward {
+    text bytes
+    model "tiny.imported.model.json"
+    strategy greedy
+    max_new_tokens 8
+}
+
+behavior goals for generation tiny {
+    pass stop_after_ab prompt "AB" expect ""
+    retain complete_b prompt "B" expect "ABA"
+}
+
+suite release_checks for generation tiny {
+    logits bos {tokens:[[256]]}
+    logits batch {tokens:[[256,65,66],[256,67,68]]}
+    logits utf8 {tokens:[[256,195,169]]}
+    generate stop_after_ab "AB"
+    generate complete_b "B"
+    generate alternate "CD"
+    generate empty ""
+}
+
+merge publish for task_delta {
+    base "tiny.imported.model.json"
+    verify_suite release_checks
+}
+
+workflow adapt_and_check {
+    trained = build short_sequences
+    attached = assess goals using trained.adapter
+    published = merge publish using trained.adapter
+    standalone = assess goals using published.model
+}

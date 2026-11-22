@@ -1,0 +1,84 @@
+module tutorial.recall @v0_2
+
+dim Vocab = 9
+dim Width = 8
+dim Classes = 4
+
+model Recall {
+    params { embed: Tensor[Vocab,Width; f64], head: Tensor[Width,Classes; f64] }
+    forward[B:dim,T:dim](p:Self.params, tokens:Tensor[B,T; i64]) -> Tensor[B,T,Classes; f64] {
+        let vectors = embedding(tokens, p.embed)
+        let context = cumsum(vectors, axis=T)
+        return context @ p.head
+    }
+}
+
+fn classify[B:dim,T:dim](p:Recall.params, tokens:Tensor[B,T; i64]) {
+    return time_at(Recall.forward(p,tokens), -1)
+}
+
+fn loss[B:dim,T:dim](p:Recall.params, tokens:Tensor[B,T; i64], labels:Tensor[B; i64]) -> f64 {
+    return cross_entropy(classify(p,tokens),labels)
+}
+
+fn score[B:dim,T:dim](p:Recall.params, tokens:Tensor[B,T; i64], labels:Tensor[B; i64]) {
+    return accuracy(classify(p,tokens),labels)
+}
+
+fn score_pairs[B:dim,T:dim](p:Recall.params, tokens:Tensor[B,T; i64], labels:Tensor[B; i64], pair_ids:Tensor[B;i64]) {
+    return paired_accuracy(classify(p,tokens),labels,pair_ids)
+}
+
+training recall {
+    dataset "recall.dataset.json"
+    loss loss
+    metric score
+    trainable [p.*]
+    lr 0.18
+    momentum 0.5
+    batch_size 8
+    epochs 32
+    seed 19
+}
+
+test held_out_accuracy for score {
+    model "recall.model.json"
+    split "recall.validation.json"
+    assert result >= 0.95
+}
+
+test changed_prefix_pairs for score_pairs {
+    model "recall.model.json"
+    split "recall.validation.json"
+    assert result == 1
+}
+
+test future_token_invariance for Recall.forward {
+    model "recall.model.json"
+    given tokens = [[0,4,5,8],[2,6,7,8]]
+    let after0 = rerun(tokens=[[0,6,4,1],[2,4,5,3]])
+    let after1 = rerun(tokens=[[0,4,7,1],[2,6,4,3]])
+    let after2 = rerun(tokens=[[0,4,5,1],[2,6,7,3]])
+    assert after0 ~= result through 0 atol 1e-12
+    assert after1 ~= result through 1 atol 1e-12
+    assert after2 ~= result through 2 atol 1e-12
+}
+
+test learned_derivatives for loss {
+    model "recall.model.json"
+    given tokens = [[0,4,4,8],[1,4,5,8]]
+    given labels = [0,1]
+    verify each grad(p.embed)
+    verify each grad(p.head)
+}
+
+fn lookup_total[B:dim,T:dim](tokens:Tensor[B,T;i64], weights:Tensor[3,2;f64]) {
+    return tensor_to_scalar(sum_all(embedding(tokens,weights)))
+}
+
+test repeated_ids for lookup_total {
+    given tokens = [[0,1],[1,1]]
+    given weights = [[1,2],[3,4],[5,6]]
+    assert grad(weights) == [[1,1],[3,3],[0,0]]
+    verify each grad(weights)
+}

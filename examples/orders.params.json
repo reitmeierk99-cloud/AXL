@@ -1,0 +1,80 @@
+{
+  "p": {
+    "embed": {
+      "init": "xavier_uniform",
+      "seed": 80
+    },
+    "pos": {
+      "init": "xavier_uniform",
+      "seed": 81
+    },
+    "first": {
+      "attn_scale": {
+        "init": "ones"
+      },
+      "ff_scale": {
+        "init": "ones"
+      },
+      "q": {
+        "init": "xavier_uniform",
+        "seed": 90
+      },
+      "k": {
+        "init": "xavier_uniform",
+        "seed": 91
+      },
+      "v": {
+        "init": "xavier_uniform",
+        "seed": 92
+      },
+      "out": {
+        "init": "xavier_uniform",
+        "seed": 93
+      },
+      "up": {
+        "init": "xavier_uniform",
+        "seed": 94
+      },
+      "down": {
+        "init": "xavier_uniform",
+        "seed": 95
+      }
+    },
+    "second": {
+      "attn_scale": {
+        "init": "ones"
+      },
+      "ff_scale": {
+        "init": "ones"
+      },
+      "q": {
+        "init": "xavier_uniform",
+        "seed": 100
+      },
+      "k": {
+        "init": "xavier_uniform",
+        "seed": 101
+      },
+      "v": {
+        "init": "xavier_uniform",
+        "seed": 102
+      },
+      "out": {
+        "init": "xavier_uniform",
+        "seed": 103
+      },
+      "up": {
+        "init": "xavier_uniform",
+        "seed": 104
+      },
+      "down": {
+        "init": "xavier_uniform",
+        "seed": 105
+      }
+    },
+    "head": {
+      "init": "xavier_uniform",
+      "seed": 110
+    }
+  }
+}

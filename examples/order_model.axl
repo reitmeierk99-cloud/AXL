@@ -1,0 +1,66 @@
+module tutorial.order_model @v0_2
+
+dim Width = 24
+dim Heads = 2
+dim Hidden = 2 * Width
+
+fn norm[B:dim,T:dim](x:Tensor[B,T,Width;f64], scale:Tensor[Width;f64]) {
+    return rms_norm(x,scale,axis=Width,eps=1e-5)
+}
+
+fn weights[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64]) {
+    let queries = split_heads(x @ q,Heads)
+    let keys = split_heads(x @ k,Heads)
+    return causal_weights(queries,keys)
+}
+
+fn context[B:dim,T:dim](x:Tensor[B,T,Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64], v:Tensor[Width,Width;f64]) {
+    let attention = weights(x,q,k)
+    let values = split_heads(x @ v,Heads)
+    return merge_heads(batch_matmul(attention,values))
+}
+
+model DecoderBlock {
+    params { default ones
+             attn_scale:Tensor[Width;f64], q:Tensor[Width,Width;f64] = xavier_uniform(0),
+             k:Tensor[Width,Width;f64] = xavier_uniform(1), v:Tensor[Width,Width;f64] = xavier_uniform(2),
+             out:Tensor[Width,Width;f64] = xavier_uniform(3), ff_scale:Tensor[Width;f64],
+             up:Tensor[Width,Hidden;f64] = xavier_uniform(4), down:Tensor[Hidden,Width;f64] = xavier_uniform(5) }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) -> Tensor[B,T,Width;f64] {
+        let n = norm(x,p.attn_scale)
+        let a = context(n,p.q,p.k,p.v)
+        let residual = x + (a @ p.out)
+        let hidden = relu(norm(residual,p.ff_scale) @ p.up)
+        return residual + (hidden @ p.down)
+    }
+}
+
+dim Vocabulary = 259
+dim Context = 32
+
+model OrderLM {
+    params { embed:Tensor[Vocabulary,Width;f64] = xavier_uniform(80), pos:Tensor[Context,Width;f64] = xavier_uniform(81),
+             first:DecoderBlock.params seed_offset 90, second:DecoderBlock.params seed_offset 100,
+             head:Tensor[Width,Vocabulary;f64] = xavier_uniform(110) }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) -> Tensor[B,T,Vocabulary;f64] {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        let first = DecoderBlock.forward(p.first,x)
+        let second = DecoderBlock.forward(p.second,first)
+        return second @ p.head
+    }
+}
+
+fn loss[B:dim,T:dim](p:OrderLM.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(OrderLM.forward(p,tokens),targets,mask)
+}
+
+fn score[B:dim,T:dim](p:OrderLM.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_accuracy(OrderLM.forward(p,tokens),targets,mask)
+}
+
+text order_bytes {
+    tokenizer utf8_bytes
+    documents lines
+    padding right
+    context Context
+}

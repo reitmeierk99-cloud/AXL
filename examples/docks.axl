@@ -1,0 +1,66 @@
+module tutorial.orders @v0_2
+
+import "order_model.axl"
+
+corpus replay = interleave {
+    pack "orders.train.txt"
+    route "docks.train.txt"
+}
+
+training dock_head {
+    from_model "orders.model.json"
+    corpus "docks.train.txt"
+    validation "docks.validation.txt"
+    text order_bytes
+    loss loss
+    metric score
+    trainable [p.head]
+    lr 0.015
+    momentum 0.85
+    batch_size 8
+    epochs 120
+    seed 19
+}
+
+training dock_full {
+    from_model "orders.model.json"
+    corpus "docks.train.txt"
+    validation "docks.validation.txt"
+    text order_bytes
+    loss loss
+    metric score
+    trainable [p.*]
+    lr 0.015
+    momentum 0.85
+    batch_size 8
+    epochs 120
+    seed 19
+}
+
+training dock_replay {
+    from_model "orders.model.json"
+    corpus replay
+    validation "docks.validation.txt"
+    text order_bytes
+    loss loss
+    metric score
+    trainable [p.*]
+    lr 0.015
+    momentum 0.85
+    batch_size 8
+    epochs 60
+    seed 19
+}
+
+generation dispatch for OrderLM.forward {
+    text order_bytes
+    model "docks.full.model.json"
+    strategy greedy
+    max_new_tokens 12
+}
+
+evaluation docks for generation dispatch {
+    split dock_full.validation
+    prompt through first " -> "
+    expect remaining_text then eos
+}

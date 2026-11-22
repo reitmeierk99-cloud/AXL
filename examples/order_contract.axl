@@ -1,0 +1,12 @@
+module tutorial.orders @v0_2
+import "order_model.axl"
+deployment compact { checks grouped decode "DecoderBlock.forward" dynamic }
+generation compact_route for OrderLM.forward {
+    text order_bytes model "orders.model.json" strategy greedy cache incremental plan compact max_new_tokens 8
+}
+benchmark routing {
+    source "orders.axl" checkpoint "orders.model.json" entry "OrderLM.forward"
+    inputs "order_contract_inputs.json" heldout "order_contract_heldout.json" text_spec "order_bytes"
+    reference axl_grouped candidate compact policy approximate tokens 8 repeats 4
+    accept { min_top1 0.97 max_mean_kl 0.01 min_task_accuracy 0.95 max_nll_increase 0.02 }
+}

@@ -1,0 +1,32 @@
+module tutorial.xor @v0_2
+
+dim Hidden = 8
+
+model Dense[I: dim, O: dim] {
+    params { w: Tensor[I, O; f64], b: Tensor[O; f64] }
+    forward[B: dim](p: Self.params, x: Tensor[B, I; f64]) -> Tensor[B, O; f64] {
+        return add_bias(x @ p.w, p.b)
+    }
+}
+
+model XorNet {
+    params { hidden: Dense[2, Hidden].params, output: Dense[Hidden, 1].params }
+    forward[B: dim](p: Self.params, x: Tensor[B, 2; f64]) -> Tensor[B, 1; f64] {
+        let h = relu(Dense.forward(p.hidden, x))
+        return Dense.forward(p.output, h)
+    }
+}
+
+fn loss[B: dim](p: XorNet.params, x: Tensor[B, 2; f64], target: Tensor[B, 1; f64]) -> f64 {
+    return tensor_to_scalar(mse(XorNet.forward(p, x), target))
+}
+
+test trained_gradients for loss {
+    model "xor-step400.model.json"
+    inputs "xor-smooth.json"
+    assert result ~= 0.43226023086112386 atol 1e-12
+    verify each grad(p.hidden.w)
+    verify each grad(p.hidden.b)
+    verify each grad(p.output.w)
+    verify each grad(p.output.b)
+}

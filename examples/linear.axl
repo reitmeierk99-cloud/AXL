@@ -1,0 +1,13 @@
+module tutorial.linear @v0_2
+
+model Linear[I: dim, O: dim] {
+    params { w: Tensor[I, O; f64] }
+    forward[B: dim](p: Self.params, x: Tensor[B, I; f64]) -> Tensor[B, O; f64] {
+        return x @ p.w
+    }
+}
+
+fn loss[I: dim, O: dim, B: dim](p: Linear.params, x: Tensor[B, I; f64], target: Tensor[B, O; f64]) -> f64 {
+    let prediction = Linear.forward(p, x)
+    return tensor_to_scalar(mse(prediction, target))
+}

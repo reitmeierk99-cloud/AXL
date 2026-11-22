@@ -1,0 +1,50 @@
+module tutorial.external_tiny @v0_2
+
+import "tiny_core.axl"
+
+weights external for Tiny.forward {
+    source "external_tiny.pt"
+    format pytorch_state_dict
+    text bytes
+    map p.embed = "token.weight"
+    map p.pos = "position.weight"
+    map p.block.attn_scale = "block.norm.weight"
+    map p.block.q = "block.query.weight" transpose
+    map p.block.k = "block.key.weight" transpose
+    map p.block.v = "block.value.weight" transpose
+    map p.block.out = "block.out.weight" transpose
+    map p.block.ff_scale = "block.ff_norm.weight"
+    map p.block.up = "block.up.weight" transpose
+    map p.block.down = "block.down.weight" transpose
+    map p.head = "readout.weight" transpose
+}
+
+training adapt {
+    from_model "tiny.imported.model.json"
+    corpus "tiny.train.txt" validation "tiny.validation.txt"
+    text bytes
+    loss loss
+    trainable [p.*]
+    lr 0.01
+    batch_size 2
+    epochs 1
+    shuffle false
+}
+
+generation tiny for Tiny.forward {
+    text bytes
+    model "tiny.imported.model.json"
+    strategy greedy
+    max_new_tokens 8
+}
+
+test imported_prefix for generation tiny {
+    prompt "AB"
+    expect "BA"
+}
+
+test import_logits for Tiny.forward {
+    model "tiny.imported.model.json"
+    reference "tiny.pytorch.logits.json"
+    compare logits atol 1e-12 rtol 1e-12
+}

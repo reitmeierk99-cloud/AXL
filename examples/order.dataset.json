@@ -1,0 +1,1 @@
+{"format":"axl-dataset-1","train":"order.train.json","validation":"order.validation.json","parameters":{"p":{"embed":{"init":"xavier_uniform","seed":41},"pos":{"init":"xavier_uniform","seed":42},"query":{"init":"xavier_uniform","seed":43},"key":{"init":"xavier_uniform","seed":44},"value":{"init":"xavier_uniform","seed":45},"head":{"init":"xavier_uniform","seed":46}}}}

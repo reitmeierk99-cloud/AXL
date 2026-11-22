@@ -1,0 +1,8 @@
+{
+  "p": {
+    "hidden": {"w": {"init": "xavier_uniform", "seed": 42}, "b": {"init": "zeros"}},
+    "output": {"w": {"init": "xavier_uniform", "seed": 43}, "b": {"init": "zeros"}}
+  },
+  "x": [[0, 0], [0, 1], [1, 0], [1, 1]],
+  "target": [[0], [1], [1], [0]]
+}

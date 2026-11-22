@@ -1,0 +1,47 @@
+module tutorial.shared_decoder @v0_2
+import "order_model.axl"
+
+dim Depth = 2
+dim KVWidth = 12
+model SharedBlock {
+    params { default ones
+             attn_scale:Tensor[Width;f64], q:Tensor[Width,Width;f64] = xavier_uniform(0),
+             k:Tensor[Width,KVWidth;f64] = xavier_uniform(1), v:Tensor[Width,KVWidth;f64] = xavier_uniform(2),
+             out:Tensor[Width,Width;f64] = xavier_uniform(3), ff_scale:Tensor[Width;f64],
+             up:Tensor[Width,Hidden;f64] = xavier_uniform(4), down:Tensor[Hidden,Width;f64] = xavier_uniform(5) }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = norm(x,p.attn_scale)
+        let q = split_heads(n @ p.q,Heads)
+        let k = expand_kv_heads(split_heads(n @ p.k,1),Heads)
+        let v = expand_kv_heads(split_heads(n @ p.v,1),Heads)
+        let a = merge_heads(batch_matmul(causal_weights(q,k),v))
+        let residual = x + (a @ p.out)
+        return residual + (silu(norm(residual,p.ff_scale) @ p.up) @ p.down)
+    }
+}
+model SharedLM {
+    params { embed:Tensor[Vocabulary,Width;f64] = xavier_uniform(80),
+             pos:Tensor[Context,Width;f64] = xavier_uniform(81),
+             block:SharedBlock.params seed_offset 90 }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        let hidden = repeat(Depth,SharedBlock.forward,p.block,x)
+        return hidden @ transpose(p.embed,[1,0])
+    }
+}
+fn objective[B:dim,T:dim](p:SharedLM.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(SharedLM.forward(p,tokens),targets,mask)
+}
+training share {
+    corpus "orders.train.txt"
+    validation "orders.validation.txt"
+    parameters native
+    text order_bytes
+    loss objective
+    trainable [p.*]
+    group embeddings [p.embed] lr_scale 0.5
+    lr 0.025
+    batch_size 8
+    epochs 2
+    seed 19
+}

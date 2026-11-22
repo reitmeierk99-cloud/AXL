@@ -1,0 +1,10 @@
+module tutorial.transfer @v0_2
+
+comparison adaptation {
+    parent "orders.model.json"
+    child head "docks.head.model.json"
+    child full "docks.full.model.json"
+    child replay "docks.replay.model.json"
+    task route "docks.axl" docks
+    task pack "orders.axl" routes
+}

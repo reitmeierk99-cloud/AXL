@@ -1,0 +1,60 @@
+module tutorial.external_tiny @v0_2
+
+import "tiny_core.axl"
+
+adapter task_delta for Tiny.forward {
+    lora [p.block.q, p.block.v] rank 2 alpha 2
+}
+
+training short_sequences {
+    from_model "tiny.imported.model.json"
+    adapter task_delta
+    corpus "tiny.train.txt" validation "tiny.lora.validation.txt"
+    text bytes
+    loss loss
+    lr 0.2
+    momentum 0.8
+    batch_size 2
+    epochs 80
+    seed 17
+    shuffle false
+}
+
+generation tiny for Tiny.forward {
+    text bytes
+    model "tiny.imported.model.json"
+    strategy greedy
+    max_new_tokens 8
+}
+
+evaluation completions for generation tiny {
+    split short_sequences.validation
+    prompt through first "B"
+    expect remaining_text then eos
+}
+
+comparison adaptation {
+    parent "tiny.imported.model.json"
+    adapter short "tiny.short.adapter.json"
+    task completions "tiny_lora.axl" completions
+}
+
+test initial_logits for Tiny.forward {
+    model "tiny.imported.model.json"
+    adapter "tiny.zero.adapter.json"
+    reference "tiny.pytorch.logits.json"
+    compare logits atol 1e-12 rtol 1e-12
+}
+
+merge short_model for task_delta {
+    base "tiny.imported.model.json"
+    adapter "tiny.short.adapter.json"
+    verify_inputs "tiny.merge.inputs.json"
+}
+
+comparison published {
+    parent "tiny.imported.model.json"
+    adapter attached "tiny.short.adapter.json"
+    child standalone "tiny.short.merged.model.json"
+    task completions "tiny_lora.axl" completions
+}

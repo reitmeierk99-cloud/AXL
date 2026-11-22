@@ -1,0 +1,26 @@
+module tutorial.jobs @v0_2
+
+model JobTime {
+    params { w: Tensor[2, 1; f64] }
+    forward[B: dim](p: Self.params, x: Tensor[B, 2; f64]) -> Tensor[B, 1; f64] {
+        let minutes = x @ p.w
+        return minutes
+    }
+}
+
+fn objective[B: dim](p: JobTime.params, x: Tensor[B, 2; f64], target: Tensor[B, 1; f64]) -> f64 {
+    let predicted = JobTime.forward(p, x)
+    return tensor_to_scalar(mse(predicted, target))
+}
+
+training jobs {
+    dataset "jobs.dataset.json"
+    loss objective
+    trainable [p.w]
+    lr 0.065
+    momentum 0.6
+    batch_size 4
+    epochs 25
+    seed 19
+    shuffle true
+}

@@ -1,0 +1,43 @@
+module tutorial.tiny_core @v0_2
+
+dim Width = 8
+dim Heads = 2
+dim Hidden = 16
+dim Context = 16
+dim Vocabulary = 259
+
+model Block {
+    params { attn_scale:Tensor[Width;f64], q:Tensor[Width,Width;f64], k:Tensor[Width,Width;f64],
+             v:Tensor[Width,Width;f64], out:Tensor[Width,Width;f64], ff_scale:Tensor[Width;f64],
+             up:Tensor[Width,Hidden;f64], down:Tensor[Hidden,Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,x:Tensor[B,T,Width;f64]) {
+        let n = rms_norm(x,p.attn_scale,axis=Width,eps=1e-5)
+        let q = split_heads(n @ p.q,Heads)
+        let k = split_heads(n @ p.k,Heads)
+        let v = split_heads(n @ p.v,Heads)
+        let a = merge_heads(batch_matmul(causal_weights(q,k),v))
+        let r = x + (a @ p.out)
+        let h = relu(rms_norm(r,p.ff_scale,axis=Width,eps=1e-5) @ p.up)
+        return r + (h @ p.down)
+    }
+}
+
+model Tiny {
+    params { embed:Tensor[Vocabulary,Width;f64], pos:Tensor[Context,Width;f64],
+             block:Block.params, head:Tensor[Width,Vocabulary;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        return Block.forward(p.block,x) @ p.head
+    }
+}
+
+fn loss[B:dim,T:dim](p:Tiny.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(Tiny.forward(p,tokens),targets,mask)
+}
+
+text bytes {
+    tokenizer utf8_bytes
+    documents lines
+    padding right
+    context Context
+}

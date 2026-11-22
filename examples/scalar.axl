@@ -1,0 +1,6 @@
+module demo.packaging @v0_2
+
+fn predict_minutes(cartons: f64, minutes_per_carton: f64, setup_minutes: f64) -> f64 {
+    let run_minutes = cartons * minutes_per_carton
+    return run_minutes + setup_minutes
+}

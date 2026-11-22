@@ -1,0 +1,30 @@
+module tutorial.xor_classifier @v0_2
+
+model Classifier {
+    params { input:Tensor[2,8;f64] = xavier_uniform(42), bias:Tensor[8;f64] = zeros,
+             head:Tensor[8,2;f64] = xavier_uniform(43) }
+    forward[B:dim](p:Self.params,x:Tensor[B,2;f64]) {
+        return relu(add_bias(x @ p.input,p.bias)) @ p.head
+    }
+}
+fn loss[B:dim](p:Classifier.params,x:Tensor[B,2;f64],labels:Tensor[B;i64]) {
+    return cross_entropy(Classifier.forward(p,x),labels)
+}
+fn correct[B:dim](p:Classifier.params,x:Tensor[B,2;f64],labels:Tensor[B;i64]) {
+    return accuracy(Classifier.forward(p,x),labels)
+}
+training classify {
+    dataset "xor_class.data.json"
+    parameters native
+    loss loss
+    metric correct
+    select max correct
+    patience 30
+    trainable [p.*]
+    group output [p.head] lr_scale 0.75
+    optimizer adamw
+    weight_decay 0
+    lr 0.05
+    batch_size 4
+    epochs 100
+}

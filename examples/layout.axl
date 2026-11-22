@@ -1,0 +1,25 @@
+module tutorial.layout @v0_2
+
+fn layout(x: Tensor[2,3; f64]) {
+    return reshape(transpose(x, [1,0]), [2,3])
+}
+
+fn loss(x: Tensor[2,3; f64]) -> f64 {
+    return tensor_to_scalar(sum_all(layout(x) * [[1,2,3],[4,5,6]]))
+}
+
+test element_order for layout {
+    given x = [[1,2,3],[4,5,6]]
+    assert result == [[1,4,2],[5,3,6]]
+}
+
+test pullback for loss {
+    given x = [[1,2,3],[4,5,6]]
+    assert result == 86
+    assert grad(x) == [[1,3,5],[2,4,6]]
+    verify grad(x[1,2])
+}
+
+fn batch_rows[B: dim](x: Tensor[B,3; f64]) {
+    return reshape(x, [B,-1])
+}

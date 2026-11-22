@@ -1,0 +1,10 @@
+module demo.vector @v0_2
+
+fn step[N: dim](x: Tensor[N; f64], w: Tensor[N; f64]) -> Tensor[N; f64] {
+    let p = x * w
+    return p + x
+}
+
+fn loss[N: dim](x: Tensor[N; f64], w: Tensor[N; f64]) -> f64 {
+    return tensor_to_scalar(sum_all(step(x, w)))
+}
