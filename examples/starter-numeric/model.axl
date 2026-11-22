@@ -1,0 +1,13 @@
+module starter.regression @v0_2
+model Linear {
+    params { w:Tensor[2,1;f64] = zeros }
+    forward[B:dim](p:Self.params,x:Tensor[B,2;f64]) { return x @ p.w }
+}
+fn loss[B:dim](p:Linear.params,x:Tensor[B,2;f64],target:Tensor[B,1;f64]) {
+    return tensor_to_scalar(mse(Linear.forward(p,x),target))
+}
+training fit_data {
+    dataset "dataset.json" fields { id "row" x "features" target "label" }
+    parameters native loss loss trainable [p.w]
+    lr 0.1 batch_size 2 epochs 10 seed 17 shuffle true
+}

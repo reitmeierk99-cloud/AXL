@@ -1,0 +1,4 @@
+{"row": "0", "features": [1, 0], "label": [2]}
+{"row": "1", "features": [0, 1], "label": [3]}
+{"row": "2", "features": [1, 1], "label": [5]}
+{"row": "3", "features": [2, 0], "label": [4]}
