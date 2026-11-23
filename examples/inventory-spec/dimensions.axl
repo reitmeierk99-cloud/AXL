@@ -1,0 +1,6 @@
+module inventory.dimensions @v0_2
+dim Width = 336
+dim Heads = 4
+dim Hidden = 2 * Width
+dim Vocabulary = 259
+dim Context = 64

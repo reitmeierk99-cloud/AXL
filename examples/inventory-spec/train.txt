@@ -1,0 +1,4 @@
+Stock A1? call lookup_stock(A1) result 8 answer 8
+Stock B2? call lookup_stock(B2) result 3 answer 3
+Stock ZZ? call lookup_stock(ZZ) error unknown_sku answer unknown
+What does SKU mean? answer stock keeping unit

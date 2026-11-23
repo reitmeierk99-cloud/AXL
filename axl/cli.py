@@ -212,6 +212,7 @@ def options(argv):
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
     plan.add_argument("source",type=Path)
     plan.add_argument("--recipe")
+    plan.add_argument("--spec",help="Inspect a checked model specification without loading weights or data")
     plan.add_argument("--target",help="Backend name or local restricted target JSON. Check before loading data.")
     probe = actions.add_parser("probe",help="Observe one isolated optimizer update")
     probe.add_argument("source",type=Path)
@@ -408,6 +409,18 @@ def compiled_command(opt,reader,program,revision=None):
         if not selected.corpus:
             raise Fault("E-TEXT-STREAM","Choose a text training recipe.")
     if opt.action=="plan":
+        if opt.spec:
+            if opt.recipe or opt.stream_text:
+                raise Fault("E-USAGE","A model specification already binds its recipe. Use a separate schedule plan for data.")
+            if opt.spec not in reader.model_specs:
+                raise Fault("E-SPEC","Unknown model specification.",expected=list(reader.model_specs))
+            report = dict(reader.model_specs[opt.spec])
+            if opt.target:
+                from argparse import Namespace
+                from .targets import target_plan
+                target = target_plan(Namespace(recipe=report["recipe"],target=opt.target),reader)
+                report.update(target=target,passed=target["passed"])
+            return report
         if opt.target:
             from .targets import target_plan
             return target_plan(opt,reader)

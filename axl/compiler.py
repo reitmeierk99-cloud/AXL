@@ -65,6 +65,8 @@ class Reader:
         self.recipe_offsets = {}
         self.precision_offset = 0
         self.recipes = {}
+        self.tool_contracts = {}
+        self.model_specs = {}
         self.adapters = {}
         self.merges = {}
         self.suites = {}
@@ -755,6 +757,12 @@ class Reader:
                     self.dimension_rules.append(dict(name=name,factors=factors,size=size))
                 elif self.accept("fn"):
                     self.function(self.name())
+                elif self.accept("tool"):
+                    from .model_spec import parse_tool
+                    parse_tool(self)
+                elif self.accept("spec"):
+                    from .model_spec import parse_spec
+                    parse_spec(self)
                 elif self.accept("training"):
                     self.training()
                 elif self.accept("adapter"):
