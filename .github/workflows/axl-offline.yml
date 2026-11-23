@@ -1,0 +1,19 @@
+name: AXL offline verification
+on:
+  push:
+    branches: [model-spec-inventory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t axl-verify -f verification/Dockerfile .
+      - name: Test without external network
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" axl-verify sh -ec 'cp -a /src /tmp/checkout && cd /tmp/checkout && git config --global --add safe.directory /tmp/checkout && python verification/offline.py'
