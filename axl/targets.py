@@ -117,25 +117,56 @@ def target_plan(opt, reader):
     base = parameter_types(fn)
     names = list(recipe.trainable) if adapter else selection(fn,recipe.trainable,recipe.exclude)["trainable"]
     forward, backward = requirements(reader, fn, set(names), adapter)
+    offsets = reader.recipe_offsets[name]
+    def location(field):
+        return dict(reader.location(offsets.get(field, offsets["declaration"])), definition=name)
+    if backend == "stdlib-cpu":
+        from .portable import OPS as portable_ops
+        visited = set()
+        def inspect(func):
+            if func.name in visited:
+                return
+            visited.add(func.name)
+            for ins in func.code:
+                if ins.op in reader.functions:
+                    inspect(reader.functions[ins.op])
+                elif not ins.op.startswith(("field:","constant:")) and ins.op not in portable_ops:
+                    forward.setdefault(ins.op,dict(reader.location(ins.offset,function=func.name),definition=func.name))
+        for entry in (recipe.loss,recipe.metric):
+            if entry:
+                inspect(reader.functions[entry])
+    if recipe.metric:
+        metric_ops, _ = requirements(reader, reader.functions[recipe.metric], set(), None)
+        for op, loc in metric_ops.items():
+            forward.setdefault(op, loc)
     optimizer = "momentum" if recipe.optimizer=="sgd" and recipe.momentum else recipe.optimizer
-    required = {"precision:"+reader.precision:None}
+    required = {"precision:"+reader.precision:reader.location(reader.precision_offset)}
     for phase, ops in (("forward",forward),("backward",backward)):
         required.update({phase+":"+op:loc for op,loc in ops.items()})
-    required["optimizer:"+optimizer] = None
+    required["optimizer:"+optimizer] = location("momentum" if optimizer=="momentum" else "optimizer")
     unknown = backend not in (CPU,"stdlib-cpu")
-    first = next((key for key in required if key in excluded),None)
-    problem = None
-    if backend=="stdlib-cpu":
-        from .portable_recipe import check_recipe
-        try:
-            check_recipe(reader,recipe)
-        except Fault as exc:
-            problem = exc.data
+    blockers = []
     if unknown:
-        problem = dict(code="E-BACKEND",backend=backend,available=[CPU,"stdlib-cpu"])
-    elif first and problem is None:
-        problem = dict(code="E-CAPABILITY",capability=first,location=required[first],
-                       alternative="Select the unrestricted torch-cpu target.")
+        blockers.append(dict(code="E-BACKEND",backend=backend,available=[CPU,"stdlib-cpu"]))
+    else:
+        from .portable import OPS as portable_ops
+        for capability, loc in required.items():
+            phase, feature = capability.split(":", 1)
+            unsupported = backend == "stdlib-cpu" and (
+                (phase in ("forward","backward") and feature not in portable_ops) or
+                (phase == "precision" and feature != "f64") or
+                (phase == "optimizer" and feature not in ("sgd","adamw")))
+            if unsupported or capability in excluded:
+                blockers.append(dict(code="E-CAPABILITY",capability=capability,location=loc,
+                                     alternative="Select the unrestricted torch-cpu target."))
+        if backend == "stdlib-cpu":
+            for field, enabled in (("corpus",not recipe.dataset),("adapter",recipe.adapter),
+                    ("from_weights",recipe.from_weights),("from_model",recipe.from_model),
+                    ("accumulate",recipe.accumulate!=1),("clip_norm",recipe.clip_norm is not None),
+                    ("warmup",recipe.warmup),("decay_to",recipe.decay_to is not None)):
+                if enabled:
+                    blockers.append(dict(code="E-CAPABILITY",capability="recipe:"+field,location=location(field)))
+    problem = blockers[0] if blockers else None
     shapes = dict(base)
     if adapter:
         shapes.update(adapter.factor_shapes())
@@ -146,7 +177,7 @@ def target_plan(opt, reader):
         weight_bytes = sum(math.prod(t or ()) * (8 if isinstance(t,IndexTensor) else float_bytes)
                            for t in shapes.values())
     return dict(recipe=name,backend=backend,precision=reader.precision, passed=problem is None,
-                status="blocked" if problem else "planned",blocker=problem,requirements=list(required),
+                status="blocked" if problem else "planned",blocker=problem,blockers=blockers,requirements=list(required),
                 trainable=names,frozen=sorted(shapes.keys()-set(names)),
                 fallback="cpu" if reader.requested_device!="cpu" and not unknown else None,
                 source_device=reader.requested_device,estimated_parameter_bytes=weight_bytes,

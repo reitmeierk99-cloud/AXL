@@ -7,36 +7,23 @@ from .authoring import resolved_initializers
 from .dataset import load, model_roots, read_dataset, read_json, save, validate_saved
 from .identity import Graph
 from .ir import Fault, Record
-from .portable import NAME, flatten, nested, run_inputs, supported
+from .portable import NAME, flatten, run_inputs
 from .portable_adamw import PortableAdamW
-from .recipe import parameter_types, selection
+from .recipe import group_rates, parameter_types, selection
 from .rows import PORTABLE_SAMPLER, SEQUENTIAL, portable_order
 from .runtime import bind, input_shape
-from .training_controls import Schedule, choose_recipe
+from .training_controls import Schedule, Selection, choose_recipe
 
 ENV = dict(backend=NAME,device="cpu",dtype="f64")
 CHECKPOINT = "axl-stdlib-recipe-sgd-1"
 
 
 def check_recipe(reader, recipe):
-    if (reader.precision!="f64" or not recipe.dataset or recipe.optimizer not in ("sgd","adamw") or recipe.momentum or
-            recipe.adapter or recipe.from_weights or recipe.from_model or recipe.groups or recipe.accumulate!=1 or
-            recipe.select or recipe.clip_norm is not None or recipe.warmup or recipe.decay_to is not None):
-        raise Fault("E-CAPABILITY","Use an unsharded numeric f64 recipe with constant-rate SGD or AdamW.",
-                    capability="portable-numeric-recipe")
-    for entry in (recipe.loss,recipe.metric):
-        if entry:
-            supported(reader,reader.functions[entry],set())
-    if recipe.use_native:
-        init = resolved_initializers(reader,reader.functions[recipe.loss])
-        def visit(tree):
-            if "init" in tree and isinstance(tree["init"],str):
-                if tree["init"] not in ("zeros","ones"):
-                    raise Fault("E-CAPABILITY","Use zero/one initializers or explicit weights.")
-            else:
-                for child in tree.values():
-                    visit(child)
-        visit(init)
+    from .targets import target_plan
+    name = next(name for name, value in reader.recipes.items() if value is recipe)
+    plan = target_plan(SimpleNamespace(recipe=name,target=NAME),reader)
+    if not plan["passed"]:
+        raise Fault("E-CAPABILITY","Recipe exceeds stdlib-cpu capabilities.", blockers=plan["blockers"])
 
 
 def column_rows(value, indices):
@@ -52,7 +39,7 @@ def parameter_tree(fn, values):
         if isinstance(typ,Record):
             return {field:subtree(path+"."+field,t) for field,t in typ.fields}
         value=values[path]
-        return dict(shape=list(input_shape(value)),data=flatten(value))
+        return value if isinstance(value, dict) else dict(shape=list(input_shape(value)),data=flatten(value))
     return {n:subtree(n,t) for n,t in fn.params.items() if isinstance(t,Record)}
 
 
@@ -102,6 +89,8 @@ def build(opt,reader,program):
     sampler=PORTABLE_SAMPLER if recipe.shuffle else SEQUENTIAL
     signature=dict(source=reader.source_digest(),dataset=dataset_id,recipe=name,sampler=sampler)
     params={n:train.args[n] for n in roots}
+    choice = Selection(recipe) if recipe.select else None
+    scales = group_rates(recipe, chosen)
     adamw = None
     kind = CHECKPOINT
     if recipe.optimizer=="adamw":
@@ -120,6 +109,17 @@ def build(opt,reader,program):
             raise Fault("E-CHECKPOINT","Portable recipe checkpoint differs from this run.")
         params=state["parameters"]
         bind(fn,train.args|params)
+        if choice:
+            choice.restore(state.get("selection"), schedule, step, recipe.eval_every)
+            if choice.weights is not None:
+                if choice.weights.keys() != parameter_types(fn).keys():
+                    raise Fault("E-CHECKPOINT", "Invalid selected parameter names.")
+                try:
+                    for value in choice.weights.values():
+                        input_shape(value)
+                    bind(fn, train.args | parameter_tree(fn, choice.weights))
+                except Fault as exc:
+                    raise Fault("E-CHECKPOINT","Invalid selected parameter payload.",detail=exc.data) from exc
         if adamw:
             adamw.restore(state.get("moments"))
     limits=[1] if probe else [v for v in (opt.max_steps,opt.max_batches) if v is not None]
@@ -128,16 +128,18 @@ def build(opt,reader,program):
     stop=min(schedule.total,step+min(limits)) if limits else schedule.total
     kernel=SimpleNamespace(action="train",entry=fn.name,steps=1,lr=recipe.lr,trainable=chosen,exclude=[],
                            observe_grad=[],model_out=None,checkpoint=None,resume=None)
+    kernel.gradient_mode = getattr(opt, "gradient_mode", "reverse")
     updates, metrics = [], []
     epoch_cached=None
-    while step<stop:
+    while step<stop and not (choice and choice.stopped):
         epoch,batch=divmod(step,schedule.batches)
         if epoch!=epoch_cached:
             order=portable_order(len(train.ids),recipe.seed,epoch) if recipe.shuffle else range(len(train.ids))
             epoch_cached=epoch
         indices=order[batch*recipe.batch_size:(batch+1)*recipe.batch_size]
         columns={n:column_rows(v,indices) for n,v in train.args.items() if n not in roots}
-        result=run_inputs(kernel,reader,program,params|columns,adamw=adamw,completed_steps=step)
+        kernel.audit_initial = getattr(opt, 'audit_updates',False) and not updates
+        result=run_inputs(kernel,reader,program,params|columns,adamw=adamw,completed_steps=step,scales=scales)
         weights={n:result["values"][n] for n in parameter_types(fn)}
         info=result["steps"][0]
         step+=1
@@ -146,6 +148,8 @@ def build(opt,reader,program):
         params=parameter_tree(fn,weights)
         if opt.audit_updates:
             updates.append(dict(epoch=epoch+1,batch=batch+1,ids=[train.ids[i] for i in indices],step=step,
+                **({"initial_weights":result["initial_weights"]} if kernel.audit_initial else {}),
+                learning_rates={n:recipe.lr*scales.get(n,1.) for n in chosen},
                 loss=info["loss"],after=info["after"],gradients=info["gradients"],weights=weights,
                 **({"moments":adamw.snapshot()} if adamw else {})))
         elif opt.trace_updates:
@@ -158,15 +162,27 @@ def build(opt,reader,program):
                         runner=SimpleNamespace(action="run",entry=entry)
                         metric[label+"_"+suffix]=run_inputs(runner,reader,program,split.args|params)["result"]
             metrics.append(metric)
+            if choice:
+                choice.observe(metric, step, weights, encode=lambda value: value)
         if checkpoint:
             save(checkpoint,kind,dict(step=step,cursor=list(divmod(step,schedule.batches)),
                                      signature=signature,parameters=params,
+                                     **({"selection":dict(choice.report(),weights=choice.weights)} if choice else {}),
                                      **({"moments":adamw.snapshot()} if adamw else {})))
     if probe:
         raise Fault("E-PROBE","No optimizer update remains at this checkpoint.")
-    save(out,"axl-model-2",dict(source=reader.source_digest(),identity=Graph(reader).contract(roots),
-        roots=roots,environment=ENV,parameters=params,step=step))
-    result=dict(recipe=name,model=str(out.resolve()),step=step,model_step=step,complete=step==schedule.total)
+    model_step = step if not choice else (choice.best["step"] if choice.best else None)
+    if model_step is not None:
+        exported = parameter_tree(fn, choice.weights) if choice else params
+        save(out,"axl-model-2",dict(source=reader.source_digest(),identity=Graph(reader).contract(roots),
+            roots=roots,environment=ENV,parameters=exported,step=model_step))
+    result=dict(recipe=name,model=str(out.resolve()) if model_step is not None else None,
+                step=step, model_step=model_step, complete=step==schedule.total or bool(choice and choice.stopped))
+    if choice:
+        if opt.brief:
+            result.update(selected=choice.best,early_stopped=choice.stopped)
+        else:
+            result["selection"] = choice.report()
     if not opt.brief:
         result.update(sampler=sampler,environment=ENV,metrics=metrics,training_rows=len(train.ids),
                       validation_rows=len(valid.ids))
@@ -183,7 +199,8 @@ def probe_report(fn,before,columns,weights,info,step,rows):
             original=original[field]
         after=flatten(value)
         if isinstance(original,dict) and "init" in original:
-            old=[float(original["init"]=="ones")]*len(after)
+            from .portable_init import initial_values
+            old = initial_values(parameter_types(fn)[name], original)
         else:
             old=flatten(original["data"] if isinstance(original,dict) else original)
         gradient=info["gradients"].get(name)

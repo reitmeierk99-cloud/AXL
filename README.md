@@ -1,6 +1,6 @@
 # AXL
 
-AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.39.0**. Programs use the source-language tag `@v0_2`.
+AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.41.0**. Programs use the source-language tag `@v0_2`.
 
 ## Start here
 
@@ -27,6 +27,12 @@ py -3.12 -m axl test examples/authoring-adamw/model.axl --target stdlib-cpu --ca
 ```
 
 The [0.39 acceptance report](ADAMW_ACCEPTANCE.md) includes commands for both backends, measured results and the fresh-author trial.
+
+## Train a classifier
+
+The [three-class example](examples/three-class/model.axl) trains with AdamW and checks held-out class IDs in AXL. The [authoring guide](AUTHORING.md#train-a-classifier) includes the commands for each CPU target. The [0.40 acceptance report](CLASSIFICATION_ACCEPTANCE.md) records the measured results and independent authoring trial.
+
+The [portable XOR walkthrough](PORTABLE_XOR.md) shows how to train the same classifier on both CPU backends, check exported models with one AXL test, and measure reverse-mode speed and memory.
 
 ## Project guides
 

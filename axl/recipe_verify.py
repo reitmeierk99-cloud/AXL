@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from .backend_verify import compare, fresh
 from .cli import command, options
 from .dataset import model_roots, read_json, split_inputs
-from .ir import Fault
+from .ir import Fault, IndexTensor
 from .portable_recipe import check_recipe
 from .rows import split_file
 from .training_controls import choose_recipe
@@ -25,7 +25,9 @@ def compare_updates(reference,candidate,opt,phase):
                                 actual_id=right[index] if index<len(right) else None)
                 raise Fault("E-VERIFY","Sampler position or row order differs.","verify",**site,
                             field=key,expected=a[key],actual=b[key])
-        keys = ["loss","gradients"]
+        keys = ["loss","gradients","learning_rates"]
+        if "initial_weights" in a:
+            keys.append("initial_weights")
         if "moments" in a or "moments" in b:
             if "moments" not in a or "moments" not in b:
                 raise Fault("E-VERIFY","Missing optimizer state.","verify",**site,field="moments")
@@ -67,6 +69,12 @@ def verify_recipe(opt,reader,program):
         raise Fault("E-ENTRY","Select a compatible --prediction-entry for validation inputs.",expected=choices)
     def invoke(argv):
         return command(options(argv))
+    def assert_export(backend, path, run):
+        if opt.case:
+            report = run(["test", source, "--target", backend, "--model", str(path), "--case", opt.case])
+            if not report["passed"]:
+                raise Fault("E-VERIFY", "Saved-model assertion failed.", "verify",
+                            backend=backend, case=opt.case, tests=report["tests"])
     source=str(opt.source.resolve())
     runs={}
     with TemporaryDirectory() as tmp:
@@ -78,6 +86,7 @@ def verify_recipe(opt,reader,program):
             argv=["build",source,"--recipe",name,"--target",backend,"--audit-updates"]
             result=invoke([*argv,"--model-out",str(full)])
             pred=["predict",source,"--entry",entry,"--target",backend,"--inputs",str(inputs),"--model"]
+            assert_export(backend,full,invoke)
             prediction=invoke([*pred,str(full)])["result"]
             runs[backend]=(result,prediction,argv,pred)
         left,right=opt.backends
@@ -92,7 +101,15 @@ def verify_recipe(opt,reader,program):
                 offset=owner.targets["return:"+loss.name][0]
                 exc.data["location"]=dict(reader.location(offset,function=loss.name),definition=loss.name)
             raise
-        compare(runs[left][1],runs[right][1],opt,"held-out predictions")
+        if recipe.select:
+            compare(a["selection"], b["selection"], opt, "selection history")
+        class_ids = isinstance(program[entry].result, IndexTensor)
+        compare(runs[left][1],runs[right][1],opt,"held-out predictions",class_ids=class_ids)
+        if recipe.metric:
+            keys = ("epoch", "training_" + recipe.metric, "validation_" + recipe.metric)
+            def metrics(result):
+                return [{k: row[k] for k in keys} for row in result["metrics"]]
+            compare(metrics(a), metrics(b), opt, "epoch metrics")
         if a["step"]<2:
             raise Fault("E-VERIFY","Choose a recipe with at least two updates for the restart comparison.")
         for backend,(result,prediction,argv,pred) in runs.items():
@@ -100,11 +117,17 @@ def verify_recipe(opt,reader,program):
             resumed_model=str(directory/(backend+".resumed"))
             first=invoke([*argv,"--model-out",resumed_model,"--max-steps","1","--checkpoint",checkpoint])
             resumed=fresh([*argv,"--model-out",resumed_model,"--resume",checkpoint])
+            assert_export(backend,resumed_model,fresh)
+            if recipe.select:
+                compare(result["selection"], resumed["selection"], opt, backend + " resumed selection")
             compare_updates(result["updates"],first["updates"]+resumed["updates"],opt,backend+" restart")
-            compare(prediction,fresh([*pred,resumed_model])["result"],opt,backend+" reloaded prediction")
+            compare(prediction,fresh([*pred,resumed_model])["result"],opt,backend+" reloaded prediction",
+                    class_ids=class_ids)
         steps=a["updates"]
         return dict(passed=True,recipe=name,optimizer=recipe.optimizer,prediction_entry=entry,backends=opt.backends,sampler=a["sampler"],
-            updates_checked=len(steps),epochs=recipe.epochs,validation_ids=heldout["ids"],predictions=runs[left][1],
+            updates_checked=len(steps),epochs=recipe.epochs,epochs_run=steps[-1]["epoch"],validation_ids=heldout["ids"],predictions=runs[left][1],
+            model_step=a["model_step"], stop_step=a["step"],
+            selected_epoch=a["selection"]["best"]["epoch"] if recipe.select else None,
             checkpoint_after=1,next_ids=steps[1]["ids"],fresh_process_resume=True,
-            first_update=steps[0],final_update=steps[-1],atol=opt.atol,rtol=opt.rtol)
+            **({"test_case":opt.case} if opt.case else {}),first_update=steps[0],final_update=steps[-1],atol=opt.atol,rtol=opt.rtol)
 

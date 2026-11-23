@@ -249,7 +249,7 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
             elif ins.op.startswith("constant:"):
                 result = torch.tensor(float(ins.op[9:]),dtype=float_dtype(torch),device="cpu")
             elif ins.op == "literal:tensor":
-                result = tensor(ins.detail, torch)
+                result = tensor(ins.detail, torch, dtype=torch.int64 if isinstance(ins.result,IndexTensor) else None)
             elif ins.op == "test:grad":
                 result = test_gradients[ins.detail]
             elif ins.op == "test:verify":

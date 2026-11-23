@@ -195,7 +195,17 @@ def assertion(reader):
     if op not in ("==", "~=", ">="):
         raise Fault("E-ASSERT", "Use ==, ~= with tolerances, or a scalar >= threshold.")
     reader.take(op)
-    right = reader.expr()
+    if isinstance(reader.types[left], IndexTensor) and reader.token == "[":
+        from .runtime import check_indices, input_shape
+        offset = reader.tokens[reader.i][1]
+        value = literal(reader, preserve_integers=True)
+        check_indices(value)
+        shape = input_shape(value)
+        if len(shape) > 2:
+            raise Fault("E-RANK", "Tensor literals support at most two dimensions.")
+        right = reader.emit("literal:tensor", [], IndexTensor(shape), offset, value)
+    else:
+        right = reader.expr()
     a, b = reader.types[left], reader.types[right]
     if op==">=" and (a not in (None,()) or b not in (None,())):
         raise Fault("E-TYPE","Threshold assertions require scalar values.")
@@ -302,7 +312,9 @@ def parse_test(reader):
         reader.take("=")
         inputs[arg] = literal(reader,preserve_integers=isinstance(fn.params.get(arg),IndexTensor))
     if fixture is None and corpus is None:
-        input_fn = fn if model is None else replace(fn, params={n:t for n,t in fn.params.items() if not isinstance(t, Record)})
+        data_params = {n:t for n,t in fn.params.items() if not isinstance(t, Record)}
+        external_roots = model is not None or (inputs.keys() == data_params.keys() and not fn.params.keys() == data_params.keys())
+        input_fn = replace(fn, params=data_params) if external_roots else fn
         from .authoring import initialized_inputs
         bind(input_fn, initialized_inputs(reader,input_fn,inputs))
     reader.names, reader.types, reader.code = {"result": 0}, [fn.result], []
@@ -366,7 +378,7 @@ def compare(actual, expected, ins, reader, definition, torch):
                     actual=actual[idx].item(), expected=expected[idx].item(), mismatches=flat.sum().item())
 
 
-def run_cases(reader, program, selected):
+def run_cases(reader, program, selected, model=None):
     from .cli import digest
     from .identity import Graph
     if selected is not None and selected not in reader.tests:
@@ -389,6 +401,8 @@ def run_cases(reader, program, selected):
         item = dict(name=case.name, entry=case.entry.name, assertions=checks, case_id=graph.cases[case.name],
                     entry_id=graph.entries[case.entry.name])
         try:
+            if model is not None and (not isinstance(case, Case) or case.corpus or not any(isinstance(t,Record) for t in case.entry.params.values())):
+                raise Fault("E-USAGE","Choose a numeric test with model parameters for --model.")
             if isinstance(case, ParityCase):
                 check = run_reference(case, reader, program, torch, env, item)
                 checks.append(check)
@@ -397,8 +411,8 @@ def run_cases(reader, program, selected):
                 continue
             if isinstance(case,GenerationCase):
                 policy = reader.generations[case.generation]
-                model = policy.model_path(Path(reader.filename))
-                complete,report = prepare(case.generation,policy,model,reader,program,torch,env)
+                generation_model = policy.model_path(Path(reader.filename))
+                complete,report = prepare(case.generation,policy,generation_model,reader,program,torch,env)
                 result = complete(case.prompt)
                 spec = policy.spec(reader)
                 passed = result["generated_ids"]==[*spec.encode(case.expected),spec.eos]
@@ -427,12 +441,12 @@ def run_cases(reader, program, selected):
                     item["split_digest"] = digest(inputs)
                     inputs = split_inputs(inputs,case.entry)
             item["inputs_digest"] = digest(inputs)
-            if case.model is None:
+            if model is None and case.model is None:
                 from .authoring import initialized_inputs
                 args, leaves = bind(case.entry, initialized_inputs(reader,case.entry,inputs), torch)
             else:
                 from .dataset import bind_model_inputs
-                path = Path(reader.filename).parent / case.model
+                path = model or Path(reader.filename).parent / case.model
                 args, leaves, item["model_step"] = bind_model_inputs(path, inputs, reader, case.entry, torch, env,
                                                                     evidence=item)
             paths = list(dict.fromkeys(i.detail for i in case.body.code if i.op == "test:grad"))

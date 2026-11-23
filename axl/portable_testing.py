@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from .dataset import read_json, split_inputs
-from .ir import Fault
+from .ir import Fault, IndexTensor, Record
 from .portable import run_inputs
 from .portable_recipe import ENV, saved_inputs
 from .reference import compute, coordinates
@@ -17,6 +17,11 @@ def check_values(actual, expected, ins, reader, case):
         return dict(check, passed=False, code="E-ASSERT-SHAPE",
                     actual_shape=list(actual.shape), expected_shape=list(expected.shape))
     for i, (a, b) in enumerate(zip(actual.data, expected.data, strict=True)):
+        if isinstance(ins.result, IndexTensor):
+            if a.value == b.value:
+                continue
+            return dict(check, passed=False, code="E-ASSERT", index=coordinates(i, actual.shape),
+                        actual=a.value, expected=b.value)
         try:
             require_close(b.value, a.value, check["atol"], check["rtol"], {}, [], case.name)
         except Fault:
@@ -25,7 +30,7 @@ def check_values(actual, expected, ins, reader, case):
     return dict(check, passed=True)
 
 
-def run_cases(reader, program, selected):
+def run_cases(reader, program, selected, model=None):
     if not reader.tests or (selected is not None and selected not in reader.tests):
         raise Fault("E-TEST", "Choose a declared test.", expected=list(reader.tests))
     results = []
@@ -38,11 +43,13 @@ def run_cases(reader, program, selected):
         try:
             if not isinstance(case, Case) or case.corpus:
                 raise Fault("E-CAPABILITY", "Choose a numeric result assertion on stdlib-cpu.")
+            if model and not any(isinstance(t, Record) for t in case.entry.params.values()):
+                raise Fault('E-USAGE', 'Choose a numeric test with model parameters for --model.')
             inputs = read_json(root / case.fixture) if case.fixture else case.inputs
             if case.split:
                 inputs = split_inputs(inputs, case.entry)
-            if case.model:
-                inputs, item["model_step"] = saved_inputs(root / case.model, reader, case.entry, inputs)
+            if model or case.model:
+                inputs, item["model_step"] = saved_inputs(model or root / case.model, reader, case.entry, inputs)
             opts = SimpleNamespace(action="run", entry=case.entry.name)
             result = run_inputs(opts, reader, program, inputs, return_array=True)
             slots = [result]

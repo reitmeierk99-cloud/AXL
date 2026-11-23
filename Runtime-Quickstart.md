@@ -2,7 +2,7 @@
 
 AXL is an AI-primary, human-auditable language for defining models, training them, and checking what changed. Authors write model and training logic in `.axl`. The runtime checks shapes, selects an execution backend, and returns structured results that a person or an AI can inspect.
 
-**Start with the [AXL language reference](AXL_REFERENCE.md).** It describes the implemented language in release **0.39.0**, identifies which backend runs each feature, and links examples to their tests. AXL source files use the language tag `@v0_2`.
+**Start with the [AXL language reference](AXL_REFERENCE.md).** It describes the implemented language in release **0.41.0**, identifies which backend runs each feature, and links examples to their tests. AXL source files use the language tag `@v0_2`.
 
 ## Run one model
 

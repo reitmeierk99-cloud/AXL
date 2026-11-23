@@ -1,6 +1,6 @@
-# AXL language reference · implementation 0.39.0
+# AXL language reference · implementation 0.41.0
 
-AXL is an AI-primary, human-auditable model language. An author writes the model, loss, parameter selection, and training recipe in AXL. A reviewer can read the same source, inspect the typed graph, and check a real update. Python implements the current runtimes. The version in `module … @v0_2` identifies the source language. **0.39.0** identifies the implementation described here.
+AXL is an AI-primary, human-auditable model language. An author writes the model, loss, parameter selection, and training recipe in AXL. A reviewer can read the same source, inspect the typed graph, and check a real update. Python implements the current runtimes. The version in `module … @v0_2` identifies the source language. **0.41.0** identifies the implementation described here.
 
 ## Choose an execution path
 
@@ -56,13 +56,19 @@ Use the linked source as the syntax template. The test column gives the check to
 
 ## Operators and backend scope
 
-The complete **standard-library** operator set in 0.39.0 is `add`, `mul`, `matmul`, `add_bias`, `relu`, `sum_all`, `mse`, and `tensor_to_scalar`. Coordinate-wise differentiation suits small correctness fixtures. This backend accepts explicit weights and zero/one initialization.
+The complete **standard-library** operator set in 0.41.0 is `add`, `mul`, `matmul`, `add_bias`, `relu`, `sum_all`, `mse`, `tensor_to_scalar`, `cross_entropy`, `accuracy`, and `argmax_class`. Reverse mode computes the parameter gradients in one backward traversal. Use `--gradient-mode forward` on stdlib builds or fixed-batch training for independent coordinate derivatives. Initializers support explicit weights, zeros, ones and seeded Xavier matrices.
 
 The PyTorch registry also includes layout, head manipulation, attention, recurrence, embeddings, loss, and accuracy operations. Use `axl capabilities` to retrieve the installed operator names, then check the operator’s type rule or a fixture for its accepted ranks, axes and argument types. Supported ranks vary by operation. Text and advanced optimizer recipes run on PyTorch CPU. BF16 and INT8 deployment experiments apply to selected single-token decode operations. Training precision and deployment precision have separate evidence. [Typed registry](axl/ir.py) · [Standard-library backend](axl/portable.py) · [Deployment scope](CONTRACTS.md)
 
+## Portable classification
+
+`cross_entropy` consumes f64 scores `[B,C]` and signed integer class IDs `[B]`, and returns the mean negative log probability of the labeled classes. Both dimensions must be positive. The portable implementation subtracts each row's maximum before exponentiation. `accuracy` reports the fraction of correct rows. `argmax_class` returns the lowest column index among tied maxima. All three use zero-based class IDs.
+
+An AXL test can write `assert result == [2,0,1]` against an i64 result. Integer expectations preserve all 64 bits. The verifier checks integer predictions exactly on reload and across backends, independently of floating-point tolerances. Use `--prediction-entry classify` when the model's forward entry returns scores and another function selects class IDs. See the [sensor classifier](examples/three-class/model.axl) and [tests](tests/test_portable_classification.py).
+
 ## Portable numeric recipes
 
-`axl build SOURCE --recipe NAME --target stdlib-cpu` executes an unsharded `axl-dataset-1` numeric recipe using f64, constant-rate SGD or AdamW and the operator set above. Explicit parameters and zero/one initializers are supported. Use `--model-out` to export prediction weights and `--checkpoint` to write resume state. Use the same backend for `predict` and `--resume`. Each checkpoint binds the recipe, source digest, dataset digest, sampler and next position. AdamW checkpoints also store both optimizer moments per selected parameter. Both backends accept a final partial batch. A standard-library probe runs one update in isolation. Accumulation, clipping, SGD momentum, warmup, selection, adapters and seeded Xavier initializers are outside the portable recipe subset.
+`axl build SOURCE --recipe NAME --target stdlib-cpu` executes an unsharded `axl-dataset-1` numeric recipe using f64, constant-rate SGD or AdamW and the operator set above. Parameter groups scale the learning rate. Validation selection snapshots the best weights and patience counts consecutive evaluations without improvement. Use `--model-out` to export prediction weights and `--checkpoint` to write resume state. Use the same backend for `predict` and `--resume`. Each checkpoint binds the recipe, source digest, dataset digest, sampler and next position. AdamW checkpoints also store both optimizer moments per selected parameter. Both backends accept a final partial batch. A standard-library probe runs one update in isolation. Accumulation, clipping, SGD momentum, warmup, scheduled decay and adapters are outside the portable recipe subset.
 
 New shuffled numeric recipes use `splitmix64-fisher-yates-v1`. Every epoch begins with input row indices in file order. The 64-bit SplitMix64 state starts at `(seed + zero_based_epoch) modulo 2^64`. For each remaining size from N down to 2, draw until the value is below the largest multiple of size at most 2^64, then swap index size−1 with draw modulo size. An unshuffled recipe uses `sequential-v1`. Resuming an earlier PyTorch checkpoint marked `cpu-randperm-epoch-v1` selects its original permutation generator. Epoch-one preview follows the sampler for a new run. Standalone PyTorch `fit` retains its historical shuffle default. Pass `--sampler splitmix64-fisher-yates-v1` for the same row order as a new numeric recipe. Resume automatically honors the recorded supported sampler when no override is given.
 
@@ -89,3 +95,9 @@ Plain UTF-8 lines and mapped JSONL use the recipe's tokenizer, document boundari
 Epoch evaluation uses minibatches and weights each batch result by its count of scored tokens. The supported return operators are direct `masked_cross_entropy` and `masked_accuracy` with the recipe's input mask. Models whose logits depend on other rows in a batch are evaluated in those minibatches. Use `probe` for a single update. Full per-step traces are unavailable in bounded mode. Epoch summaries are retained.
 
 Run `python benchmarks/text_stream.py` for the fresh-process Windows/Linux peak-memory measurement and `python -m unittest -v tests.test_text_stream` for window, mask, score, shuffle and restart comparisons.
+
+## Share one acceptance case between trained models
+
+Write one numeric test with data and expected outputs. Pass the exported weights at run time with `axl test SOURCE --case NAME --model FILE --target TARGET`. A supplied model takes precedence over the case's default model. With `axl verify SOURCE --recipe RECIPE --case NAME --backends torch-cpu stdlib-cpu` the same test runs on both full and both resumed exports. See [the thermostat program](examples/thermostat/model.axl).
+
+Use `axl plan SOURCE --target stdlib-cpu` to get all static target blockers with source locations. Input files are checked during execution. Use `axl profile SOURCE --target stdlib-cpu --steps 5 --repeats 3` to compare forward and reverse gradient modes in separate CPU processes. Its JSON includes each sample, median build time per update and peak process memory.

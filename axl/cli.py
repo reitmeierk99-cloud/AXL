@@ -75,6 +75,7 @@ def options(argv):
     job = verify.add_mutually_exclusive_group(required=True)
     job.add_argument("--entry")
     job.add_argument("--recipe")
+    verify.add_argument("--case",help="Run this saved-model test on both complete and resumed recipe builds")
     verify.add_argument("--prediction-entry",help="Forward function for held-out recipe predictions")
     verify.add_argument("--inputs", type=Path)
     verify.add_argument("--model", type=Path)
@@ -98,6 +99,7 @@ def options(argv):
         if action=="train":
             cmd.add_argument("--trainable",nargs="+",required=True)
             cmd.add_argument("--exclude",nargs="+",default=[])
+            cmd.add_argument("--gradient-mode",choices=("forward","reverse"),help="stdlib differentiation algorithm")
             cmd.add_argument("--observe-grad",nargs="+",default=[])
             cmd.add_argument("--lr",required=True,type=float)
             cmd.add_argument("--steps",type=int,default=1)
@@ -196,6 +198,7 @@ def options(argv):
     build = actions.add_parser("build", help="execute a training declaration in AXL")
     build.add_argument("source", type=Path)
     build.add_argument("--recipe")
+    build.add_argument("--gradient-mode", choices=("forward","reverse"), help="stdlib differentiation algorithm")
     build.add_argument("--target",help="Check the training target before loading data or publishing weights")
     build.add_argument("--model-out", type=Path)
     build.add_argument("--adapter-out", type=Path)
@@ -228,6 +231,7 @@ def options(argv):
     test = actions.add_parser("test", help="run native numeric and gradient assertions")
     test.add_argument("source", type=Path)
     test.add_argument("--target",choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
+    test.add_argument("--model",type=Path,help="Bind a saved model to a numeric test at execution time")
     test.add_argument("--case", help="run one named test")
     test.add_argument("--text", action="store_true", help="show a human-readable report")
     for action in ("edit", "undo"):
@@ -264,6 +268,9 @@ def options(argv):
     profile = actions.add_parser("profile",help="run a training recipe in fresh CPU f64 and f32 processes")
     profile.add_argument("source",type=Path)
     profile.add_argument("--recipe")
+    profile.add_argument("--target", choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
+    profile.add_argument("--steps",type=int,help="maximum stdlib optimizer updates per run")
+    profile.add_argument("--repeats",type=int,help="independent measurements per stdlib gradient mode")
     tokenize = actions.add_parser("tokenize",help="inspect a text contract's exact token IDs and decoded bytes")
     tokenize.add_argument("source",type=Path)
     tokenize.add_argument("--case")
@@ -303,7 +310,10 @@ def command(opt):
         return dict(version=__version__,devices={"cpu":["f64","f32"]},default="cpu f64",
                     backends={"torch-cpu":{"precision":["f32","f64"]},NAME:{"precision":["f64"],
                                 "commands":["run","train","build","predict","probe","test"],"recipes":"unsharded numeric f64 SGD or AdamW",
-                                "optimizer":"sgd","recipe_optimizers":["sgd","adamw"],"operators":sorted(PORTABLE_OPS)}},
+                                "optimizer":"sgd","recipe_optimizers":["sgd","adamw"],"gradient_modes":["reverse","forward"],
+                                "default_gradient_mode":"reverse","initializers":["zeros","ones","xavier_uniform"],
+                                "recipe_controls":["group","select","patience","min_delta","eval_every"],
+                                "operators":sorted(PORTABLE_OPS)}},
                     decode={"modes":["full","incremental"],"state":"request-local","device":"cpu",
                             "compact_grouped_kv":True,"last_position_projection":True},
                     framework_references=["transformers_qwen35_text"],
@@ -338,9 +348,15 @@ def command(opt):
 
 
 def compiled_command(opt,reader,program,revision=None):
+    if getattr(opt, "gradient_mode", None):
+        from .targets import read_target
+        if read_target(opt.target)[0] != "stdlib-cpu":
+            raise Fault("E-USAGE", "--gradient-mode requires stdlib-cpu.")
     if opt.action=="verify" and opt.recipe:
         from .recipe_verify import verify_recipe
         return verify_recipe(opt,reader,program)
+    if opt.action=="verify" and opt.case:
+        raise Fault("E-USAGE","--case requires recipe verification.")
     if opt.action=="verify" and not opt.inputs:
         raise Fault("E-USAGE","Verification of a function needs --inputs.")
     if opt.action=="predict" and opt.target=="stdlib-cpu":
@@ -362,6 +378,11 @@ def compiled_command(opt,reader,program,revision=None):
         if output and (output.resolve()==opt.source.resolve() or output.resolve() in reader.dependencies or output.resolve() in reader.assets):
             raise Fault("E-ARTIFACT", "Output would overwrite an imported AXL file.", path=str(output))
     if opt.action=="profile":
+        if opt.target == "stdlib-cpu":
+            from .portable_profile import profile
+            return profile(opt,reader)
+        if opt.steps is not None or opt.repeats is not None:
+            raise Fault("E-USAGE", "--steps and --repeats require a stdlib profile.")
         from .profiling import compare
         return compare(opt,reader)
     if opt.action=="import-weights" and opt.plan:
@@ -426,9 +447,9 @@ def compiled_command(opt,reader,program,revision=None):
     if opt.action == "test":
         if opt.target == "stdlib-cpu":
             from .portable_testing import run_cases
-            return run_cases(reader, program, opt.case)
+            return run_cases(reader, program, opt.case, opt.model)
         from .testing import run_cases
-        return run_cases(reader, program, opt.case)
+        return run_cases(reader, program, opt.case, opt.model)
     if opt.action=="check":
         if bool(opt.entry) != bool(opt.inputs):
             raise Fault("E-USAGE","Use --entry and --inputs together for shape checking.","cli")

@@ -12,16 +12,22 @@ from .ir import Fault
 from .verification import require_close, verify, verify_bound
 
 
-def compare(expected, actual, opt, phase, path=()):
+def compare(expected, actual, opt, phase, path=(), *, class_ids=False):
     site = dict(phase_name=phase, path=list(path))
     if isinstance(expected, dict) and isinstance(actual, dict) and expected.keys()==actual.keys():
         for k in expected:
-            compare(expected[k],actual[k],opt,phase,path+(k,))
+            compare(expected[k],actual[k],opt,phase,path+(k,),class_ids=class_ids)
     elif isinstance(expected,list) and isinstance(actual,list) and len(expected)==len(actual):
         for i,(a,b) in enumerate(zip(expected,actual)):
-            compare(a,b,opt,phase,path+(i,))
+            compare(a,b,opt,phase,path+(i,),class_ids=class_ids)
+    elif class_ids:
+        if type(expected) is not int or type(actual) is not int or expected != actual:
+            raise Fault("E-VERIFY","Expected identical integer class IDs.","verify",
+                        expected=expected,actual=actual,**site)
     elif type(expected) in (int,float) and type(actual) in (int,float):
         require_close(expected,actual,opt.atol,opt.rtol,site,[],phase)
+    elif type(expected) is type(actual) and isinstance(expected, (str, bool, type(None))) and expected == actual:
+        return
     else:
         raise Fault("E-VERIFY","Different report structures.","verify",**site)
 
@@ -30,9 +36,15 @@ def fresh(argv):
     # Make source checkouts usable when verification is invoked from a generated project.
     env = os.environ.copy()
     env["PYTHONPATH"] = os.pathsep.join([str(Path(__file__).resolve().parents[1]),env.get("PYTHONPATH","")])
-    proc = subprocess.run([sys.executable,"-m","axl",*argv],capture_output=True,text=True,env=env)
+    flags = ["-BS"] if "--target" in argv and argv[argv.index("--target")+1] == "stdlib-cpu" else ["-B"]
+    proc = subprocess.run([sys.executable,*flags,"-m","axl",*argv],capture_output=True,text=True,env=env)
     if proc.returncode:
-        raise Fault("E-VERIFY-RESUME","Fresh process could not resume training.","verify",detail=proc.stderr.strip())
+        if argv[0]=="test" and proc.stdout.strip():
+            report = json.loads(proc.stdout)
+            if report.get("passed") is False:
+                return report
+        raise Fault("E-VERIFY-RESUME","Fresh process command failed.","verify",command=argv[0],
+                    detail=(proc.stderr or proc.stdout).strip())
     return json.loads(proc.stdout)
 
 

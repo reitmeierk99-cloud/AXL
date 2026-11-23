@@ -408,6 +408,7 @@ def _fit(opt, reader, program, torch, env, store):
             return update
         if observer:
             observer.batch(fn,args,roots,rows)
+        initial_weights = {n:params[n].tolist() for n in opt.trainable} if audit and not trace else None
         result, = train(program, fn, args, params, opt.trainable, [], 1, rate, step, torch,
                         reader, momentum=opt.momentum, velocity=velocity,adamw=adamw,report_gradients=audit,
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
@@ -417,7 +418,9 @@ def _fit(opt, reader, program, torch, env, store):
             if observer:
                 return observer.finish(observed,step,result)
             if audit:
-                trace.append(dict(epoch=epoch+1,batch=offset//opt.batch_size+1,ids=[data.ids[i] for i in indices.tolist()],
+                trace.append(dict(**({'initial_weights':initial_weights} if initial_weights is not None else {}),
+                                  learning_rates={n:rate*rates.get(n,1.) for n in opt.trainable},
+                                  epoch=epoch+1,batch=offset//opt.batch_size+1,ids=[data.ids[i] for i in indices.tolist()],
                                   step=step,loss=result["loss"],after=result["after"],gradients=result["gradients"],
                                   weights={n:p.detach().tolist() for n,p in params.items()},
                                   **({"moments":adamw.snapshot()} if adamw else {})))

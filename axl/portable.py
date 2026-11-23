@@ -6,12 +6,15 @@ from dataclasses import replace
 from .authoring import initialized_inputs
 from .cli import checkpoint_write, digest
 from .ir import Fault, IndexTensor, Record
+from .portable_init import initial_values
+from .portable_reverse import backward
 from .recipe import selection
 from .reference import Array, Dual, evaluate
 from .runtime import bind, input_shape, select
 
 NAME = "stdlib-cpu"
-OPS = {"matmul","add","mul","sum_all","mse","tensor_to_scalar","relu","add_bias"}
+OPS = {"matmul","add","mul","sum_all","mse","tensor_to_scalar","relu","add_bias",
+       "argmax_class","accuracy","cross_entropy"}
 
 
 def doctor():
@@ -36,10 +39,6 @@ def supported(reader, fn, visited):
     if fn.name in visited:
         return
     visited.add(fn.name)
-    def floats(typ):
-        return all(floats(t) for _,t in typ.fields) if isinstance(typ,Record) else not isinstance(typ,IndexTensor)
-    if not all(floats(t) for t in fn.params.values()):
-        raise Fault("E-CAPABILITY","The stdlib backend accepts floating-point inputs.",actual=fn.name)
     for ins in fn.code:
         if ins.op in reader.functions:
             supported(reader, reader.functions[ins.op], visited)
@@ -47,10 +46,10 @@ def supported(reader, fn, visited):
             raise Fault("E-CAPABILITY", f"{NAME} lacks {ins.op}.", location=reader.location(ins.offset,function=fn.name))
 
 
-def flatten(value):
+def flatten(value, cast=float):
     if isinstance(value,list):
-        return [v for row in value for v in flatten(row)]
-    return [float(value)]
+        return [v for row in value for v in flatten(row,cast)]
+    return [cast(value)]
 
 
 def nested(shape, values):
@@ -64,7 +63,7 @@ def run(opt,reader,program):
     return run_inputs(opt,reader,program,raw)
 
 
-def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_array=False):
+def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_array=False, scales=None):
     if reader.precision!="f64":
         raise Fault("E-CAPABILITY",f"{NAME} supports f64.")
     if opt.entry not in program:
@@ -73,25 +72,27 @@ def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_arra
     supported(reader,fn,set())
     args,_ = bind(fn,initialized_inputs(reader,fn,raw))
     leaves = {}
+    integer_leaves = set()
     def convert(name, typ, value):
         if isinstance(typ,Record):
             return {k:convert(name+"."+k,t,value[k]) for k,t in typ.fields}
         if isinstance(value,dict) and "init" in value:
-            if value["init"] not in ("zeros","ones"):
-                raise Fault("E-CAPABILITY","Use explicit inputs or zeros/ones initialization.",actual=name)
             dims = tuple(typ)
-            values = [float(value["init"]=="ones")]*math.prod(dims)
+            values = initial_values(dims, value)
         else:
             dims = input_shape(value)
-            values = flatten(value["data"] if isinstance(value,dict) else value)
+            values = flatten(value["data"] if isinstance(value,dict) else value,
+                             int if isinstance(typ,IndexTensor) else float)
+        if isinstance(typ,IndexTensor):
+            integer_leaves.add(name)
         leaves[name] = Array(dims,tuple(Dual(v) for v in values))
         return name
     layout = [convert(n,t,v) for (n,t),v in zip(fn.params.items(),args)]
-    def forward():
+    def forward(tape=None):
         def resolve(key):
             return {k:resolve(v) for k,v in key.items()} if isinstance(key,dict) else leaves[key]
         trace = []
-        result = evaluate(program,fn,[resolve(k) for k in layout],reader,trace=trace,branches=[])
+        result = evaluate(program,fn,[resolve(k) for k in layout],reader,trace=trace,branches=[],tape=tape)
         for name,_,ins,a in trace:
             if not all(math.isfinite(d.value) and math.isfinite(d.tangent) for d in a.data):
                 raise Fault("E-NUMERIC","Nonfinite intermediate.",location=reader.location(ins.offset,function=name))
@@ -108,6 +109,9 @@ def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_arra
         raise Fault("E-CAPABILITY","Use --checkpoint for this backend.")
     trainable = selection(fn,opt.trainable,opt.exclude,allow_inputs=True)["trainable"]
     select(opt.observe_grad,leaves)
+    for name in opt.observe_grad:
+        if name in integer_leaves:
+            raise Fault("E-GRAD-DTYPE",f"Integer leaf {name} has no gradient.")
     names = list(dict.fromkeys(trainable+opt.observe_grad))
     signature = dict(format="axl-stdlib-sgd-1",source=reader.source_digest(),inputs=digest(raw),
                      entry=fn.name,trainable=sorted(trainable),lr=opt.lr)
@@ -124,25 +128,33 @@ def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_arra
             if not isinstance(values,list) or input_shape(values)!=(len(leaves[name].data),):
                 raise Fault("E-CHECKPOINT","Invalid weight payload.",actual=name)
             leaves[name] = replace(leaves[name],data=tuple(Dual(float(v)) for v in values))
+    initial = {n:as_list(leaves[n]) for n in trainable} if getattr(opt,'audit_initial',False) else None
     history = []
     for step in range(step+1,step+opt.steps+1):
-        before = forward().data[0].value
-        gradients = {}
-        for name in names:
-            original = leaves[name]
-            values = []
-            for i,point in enumerate(original.data):
-                seed = original.data[:i]+(Dual(point.value,1.),)+original.data[i+1:]
-                leaves[name] = replace(original,data=seed)
-                values.append(forward().data[0].tangent)
-            leaves[name] = original
-            gradients[name] = values
+        if getattr(opt, "gradient_mode", "reverse") == "forward":
+            before = forward().data[0].value
+            gradients = {}
+            for name in names:
+                original = leaves[name]
+                values = []
+                for i,point in enumerate(original.data):
+                    seed = original.data[:i]+(Dual(point.value,1.),)+original.data[i+1:]
+                    leaves[name] = replace(original,data=seed)
+                    values.append(forward().data[0].tangent)
+                leaves[name] = original
+                gradients[name] = values
+        else:
+            tape = []
+            loss = forward(tape)
+            before = loss.data[0].value
+            gradients = backward(tape, loss, leaves, names, reader)
         for name in trainable:
             a = leaves[name]
+            rate = opt.lr * (scales or {}).get(name, 1.)
             if adamw is None:
-                updated = tuple(Dual(x.value-opt.lr*g) for x,g in zip(a.data,gradients[name]))
+                updated = tuple(Dual(x.value-rate*g) for x,g in zip(a.data,gradients[name]))
             else:
-                values = adamw.update(name,(x.value for x in a.data),gradients[name],step,opt.lr)
+                values = adamw.update(name,(x.value for x in a.data),gradients[name],step,rate)
                 updated = tuple(Dual(x) for x in values)
             if any(not math.isfinite(v.value) for v in updated):
                 raise Fault("E-NUMERIC","Nonfinite parameter update.",actual=name)
@@ -152,5 +164,5 @@ def run_inputs(opt,reader,program,raw,*,adamw=None,completed_steps=0,return_arra
     if opt.checkpoint:
         checkpoint_write(opt.checkpoint,dict(signature=signature,step=step,
                             weights={k:[v.value for v in leaves[k].data] for k in trainable}))
-    return dict(entry=fn.name,environment=env,steps=history,values={n:as_list(a) for n,a in leaves.items()})
+    return dict(entry=fn.name,environment=env,steps=history,**({'initial_weights':initial} if initial is not None else {}),values={n:as_list(a) for n,a in leaves.items()})
 

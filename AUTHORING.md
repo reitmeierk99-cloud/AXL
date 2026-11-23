@@ -111,6 +111,21 @@ py -3.12 -m axl verify examples/jobs_adamw.axl --recipe estimate --backends torc
 
 The first command needs only Python 3.12. The second also needs CPU PyTorch. It compares minibatch IDs, gradients, both optimizer moments, weights, losses and validation predictions, and resumes each backend in a fresh process. Use the same target to build, predict and test a saved model. On `stdlib-cpu`, `test` supports f64 numeric entries and rank-0/1/2 results with `assert result == literal` and `assert result ~= literal` (with `atol` or `rtol`). Select a case when the file names artifacts from multiple targets. Gradient assertions, reruns, and text tests use PyTorch. See the [tested three-channel project](examples/authoring-adamw/model.axl) and [reproduction commands](ADAMW_ACCEPTANCE.md).
 
+## Train a classifier
+
+Use the [three-class project](examples/three-class/model.axl) for both CPU targets. Define scores as floating-point rows of shape `[B,C]`. Give each row one integer class ID as `labels:Tensor[B;i64]` in the range 0 through C-1. `cross_entropy(scores,labels)` is the training loss; `accuracy(scores,labels)` is the fraction of correct rows. `argmax_class(scores)` returns one integer per row and chooses the first class on a tie.
+
+A saved-model test can declare `assert result == [2,0,1]`. Use integer JSON labels and integer assertion literals. The dataset manifest supplies explicit starting weights. All commands below run from the repository root. Train and test one target at a time because the fixture names its saved artifact `trained.json`.
+
+```powershell
+$p = "examples/three-class"
+py -3.12 -S -m axl build "$p/model.axl" --target stdlib-cpu --model-out "$p/trained.json" --brief
+py -3.12 -S -m axl test "$p/model.axl" --target stdlib-cpu --case held_out
+py -3.12 -m axl build "$p/model.axl" --target torch-cpu --model-out "$p/trained.json" --brief
+py -3.12 -m axl test "$p/model.axl" --target torch-cpu --case held_out
+py -3.12 -m axl verify "$p/model.axl" --recipe sensors --prediction-entry classify --backends torch-cpu stdlib-cpu
+```
+
 ## When a new program fails
 
 1. Run `python -m axl check FILE`. Read the JSON diagnostic code, location and expected type. A change from `Tensor[B,1;f64]` to `Tensor[B;f64]` changes the rank.

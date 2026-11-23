@@ -107,7 +107,7 @@ class Selection:
     def stopped(self):
         return self.patience is not None and self.misses>=self.patience
 
-    def observe(self,metrics,step,params):
+    def observe(self,metrics,step,params,encode=None):
         from .dataset import encode_tensor
         value = metrics["validation_"+self.metric]
         if not math.isfinite(value):
@@ -117,7 +117,7 @@ class Selection:
         self.candidates.append(item)
         if reason!="insufficient_improvement":
             self.best = item
-            self.weights = {n:encode_tensor(v) for n,v in params.items()}
+            self.weights = {n:(encode or encode_tensor)(v) for n,v in params.items()}
             self.misses = 0
         else:
             self.misses += 1

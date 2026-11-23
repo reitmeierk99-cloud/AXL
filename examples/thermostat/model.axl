@@ -1,0 +1,32 @@
+module trial.thermostat @v0_2
+
+// x is [temperature minus setpoint, 1]. The constant gives each class an intercept.
+// Actions are 0=cool, 1=hold, 2=heat.
+model Thermostat {
+    params { coefficients:Tensor[2,3;f64] }
+    forward[B:dim](p:Self.params,x:Tensor[B,2;f64]) {
+        return x @ p.coefficients
+    }
+}
+
+fn action_loss[B:dim](p:Thermostat.params,x:Tensor[B,2;f64],labels:Tensor[B;i64]) {
+    return cross_entropy(Thermostat.forward(p,x),labels)
+}
+fn action_accuracy[B:dim](p:Thermostat.params,x:Tensor[B,2;f64],labels:Tensor[B;i64]) {
+    return accuracy(Thermostat.forward(p,x),labels)
+}
+fn choose_action[B:dim](p:Thermostat.params,x:Tensor[B,2;f64]) {
+    return argmax_class(Thermostat.forward(p,x))
+}
+
+training regulate {
+    dataset "dataset.json"
+    loss action_loss metric action_accuracy trainable [p.coefficients]
+    optimizer adamw weight_decay 0.01 lr 0.08
+    batch_size 4 epochs 14 shuffle true seed 41
+}
+
+test unseen_actions for choose_action {
+    inputs "unseen.json"
+    assert result == [0,1,2,1,0,2]
+}

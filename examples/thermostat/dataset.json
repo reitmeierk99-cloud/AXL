@@ -1,0 +1,6 @@
+{
+  "format": "axl-dataset-1",
+  "parameters": {"p": {"coefficients": [[0,0,0],[0,0,0]]}},
+  "train": "train.json",
+  "validation": "validation.json"
+}

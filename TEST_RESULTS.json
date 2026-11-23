@@ -11938,5 +11938,299 @@
       }
     ],
     "memory_method": "Fresh Windows CPU processes. Index both splits and run one real optimizer update. OS lifetime peak working set includes Python, PyTorch and model."
+  },
+  "release_041": {
+    "runtime": "0.41.0",
+    "execution": "Windows CPU, Python 3.12.14, torch 2.7.1+cpu, stdlib-cpu f64",
+    "command": "python -B -m unittest discover -s tests -v",
+    "tests": {
+      "ran": 261,
+      "passed": 257,
+      "skipped": 4,
+      "seconds": 384.84,
+      "skip_reason": "Optional Qwen reference and tokenizer extras"
+    },
+    "xor": {
+      "fixture": "examples/xor_classifier.axl",
+      "updates_checked": 46,
+      "best_epoch": 16,
+      "predictions": [
+        0,
+        1,
+        1,
+        0
+      ],
+      "resume_after_step": 1
+    },
+    "thermostat": {
+      "case": "unseen_actions",
+      "exports_checked": 4
+    },
+    "profile": {
+      "updates_per_run": 5,
+      "repeats_per_mode": 3,
+      "by_hidden_width": {
+        "4": {
+          "recipe": "classify",
+          "target": "stdlib-cpu",
+          "dtype": "f64",
+          "runs": {
+            "forward": {
+              "samples": [
+                {
+                  "seconds": 0.05033839994575828,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 10.067679989151657,
+                  "peak_process_bytes": 28344320
+                },
+                {
+                  "seconds": 0.03339680004864931,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 6.679360009729862,
+                  "peak_process_bytes": 28815360
+                },
+                {
+                  "seconds": 0.03533910005353391,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 7.067820010706782,
+                  "peak_process_bytes": 28962816
+                }
+              ],
+              "median_ms_per_update": 7.067820010706782,
+              "median_peak_process_bytes": 28815360
+            },
+            "reverse": {
+              "samples": [
+                {
+                  "seconds": 0.020579000003635883,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 4.115800000727177,
+                  "peak_process_bytes": 28712960
+                },
+                {
+                  "seconds": 0.021380000049248338,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 4.2760000098496675,
+                  "peak_process_bytes": 28741632
+                },
+                {
+                  "seconds": 0.023110500071197748,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 4.62210001423955,
+                  "peak_process_bytes": 28307456
+                }
+              ],
+              "median_ms_per_update": 4.2760000098496675,
+              "median_peak_process_bytes": 28712960
+            }
+          },
+          "updates": 5,
+          "speedup": 1.652904582419603,
+          "timing": "build including data, validation and export; excludes compilation and process startup",
+          "memory": "whole-process peak resident bytes"
+        },
+        "8": {
+          "recipe": "classify",
+          "target": "stdlib-cpu",
+          "dtype": "f64",
+          "runs": {
+            "forward": {
+              "samples": [
+                {
+                  "seconds": 0.06408600008580834,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 12.817200017161667,
+                  "peak_process_bytes": 28102656
+                },
+                {
+                  "seconds": 0.06205399997998029,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 12.410799995996058,
+                  "peak_process_bytes": 28188672
+                },
+                {
+                  "seconds": 0.06098850001581013,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 12.197700003162026,
+                  "peak_process_bytes": 28729344
+                }
+              ],
+              "median_ms_per_update": 12.410799995996058,
+              "median_peak_process_bytes": 28188672
+            },
+            "reverse": {
+              "samples": [
+                {
+                  "seconds": 0.024599600001238286,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 4.919920000247657,
+                  "peak_process_bytes": 28782592
+                },
+                {
+                  "seconds": 0.023166100028902292,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 4.6332200057804585,
+                  "peak_process_bytes": 28205056
+                },
+                {
+                  "seconds": 0.023525599972344935,
+                  "updates": 5,
+                  "selected_step": 2,
+                  "ms_per_update": 4.705119994468987,
+                  "peak_process_bytes": 28442624
+                }
+              ],
+              "median_ms_per_update": 4.705119994468987,
+              "median_peak_process_bytes": 28442624
+            }
+          },
+          "updates": 5,
+          "speedup": 2.6377223132641325,
+          "timing": "build including data, validation and export; excludes compilation and process startup",
+          "memory": "whole-process peak resident bytes"
+        },
+        "16": {
+          "recipe": "classify",
+          "target": "stdlib-cpu",
+          "dtype": "f64",
+          "runs": {
+            "forward": {
+              "samples": [
+                {
+                  "seconds": 0.16747900005429983,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 33.495800010859966,
+                  "peak_process_bytes": 28897280
+                },
+                {
+                  "seconds": 0.17202659999020398,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 34.405319998040795,
+                  "peak_process_bytes": 28622848
+                },
+                {
+                  "seconds": 0.1625464999815449,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 32.50929999630898,
+                  "peak_process_bytes": 28835840
+                }
+              ],
+              "median_ms_per_update": 33.495800010859966,
+              "median_peak_process_bytes": 28835840
+            },
+            "reverse": {
+              "samples": [
+                {
+                  "seconds": 0.04591950005851686,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 9.183900011703372,
+                  "peak_process_bytes": 28938240
+                },
+                {
+                  "seconds": 0.03331840003374964,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 6.663680006749928,
+                  "peak_process_bytes": 28307456
+                },
+                {
+                  "seconds": 0.031304300064221025,
+                  "updates": 5,
+                  "selected_step": 4,
+                  "ms_per_update": 6.260860012844205,
+                  "peak_process_bytes": 28893184
+                }
+              ],
+              "median_ms_per_update": 6.663680006749928,
+              "median_peak_process_bytes": 28893184
+            }
+          },
+          "updates": 5,
+          "speedup": 5.026621923161171,
+          "timing": "build including data, validation and export; excludes compilation and process startup",
+          "memory": "whole-process peak resident bytes"
+        },
+        "32": {
+          "recipe": "classify",
+          "target": "stdlib-cpu",
+          "dtype": "f64",
+          "runs": {
+            "forward": {
+              "samples": [
+                {
+                  "seconds": 0.5387503999518231,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 107.75007999036461,
+                  "peak_process_bytes": 28655616
+                },
+                {
+                  "seconds": 0.5389950999524444,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 107.79901999048889,
+                  "peak_process_bytes": 28712960
+                },
+                {
+                  "seconds": 0.5439268000191078,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 108.78536000382155,
+                  "peak_process_bytes": 28946432
+                }
+              ],
+              "median_ms_per_update": 107.79901999048889,
+              "median_peak_process_bytes": 28712960
+            },
+            "reverse": {
+              "samples": [
+                {
+                  "seconds": 0.04651809995993972,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 9.303619991987944,
+                  "peak_process_bytes": 29122560
+                },
+                {
+                  "seconds": 0.043444500071927905,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 8.688900014385581,
+                  "peak_process_bytes": 28659712
+                },
+                {
+                  "seconds": 0.04201570001896471,
+                  "updates": 5,
+                  "selected_step": 3,
+                  "ms_per_update": 8.403140003792942,
+                  "peak_process_bytes": 29261824
+                }
+              ],
+              "median_ms_per_update": 8.688900014385581,
+              "median_peak_process_bytes": 29122560
+            }
+          },
+          "updates": 5,
+          "speedup": 12.406520941892975,
+          "timing": "build including data, validation and export; excludes compilation and process startup",
+          "memory": "whole-process peak resident bytes"
+        }
+      }
+    }
   }
 }

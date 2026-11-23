@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 import math
 
-from .ir import Fault, parameter_axes
+from .ir import Fault, IndexTensor, parameter_axes
 
 
 @dataclass(frozen=True)
@@ -43,7 +43,8 @@ def compute(ins, args, branches, dimensions):
         items = ins.detail
         if len(ins.result) == 2:
             items = [v for row in items for v in row]
-        return Array(ins.result, tuple(Dual(float(v)) for v in items))
+        cast = int if isinstance(ins.result, IndexTensor) else float
+        return Array(tuple(ins.result), tuple(Dual(cast(v)) for v in items))
     a = args[0]
     if op.startswith("field:"):
         return a[op[6:]]
@@ -274,16 +275,18 @@ def compute(ins, args, branches, dimensions):
         return Array.scalar(Dual(total.value/len(a.data), total.tangent/len(a.data)))
 
 
-def evaluate(program, fn, arguments, reader, *, trace, branches):
+def evaluate(program, fn, arguments, reader, *, trace, branches, tape=None):
     slots = list(arguments)
     dimensions = parameter_axes(fn.params.values(), arguments)
     for ins in fn.code:
         args = [slots[i] for i in ins.operands]
         if ins.op in program:
-            result = evaluate(program, program[ins.op], args, reader, trace=trace, branches=branches)
+            result = evaluate(program, program[ins.op], args, reader, trace=trace, branches=branches, tape=tape)
         else:
             try:
                 result = compute(ins, args, branches, dimensions)
+                if tape is not None and args and not ins.op.startswith('field:'):
+                    tape.append((ins, args, result, fn.name))
             except Fault as exc:
                 exc.data.setdefault("location", dict(reader.location(ins.offset,function=fn.name), definition=fn.name))
                 raise

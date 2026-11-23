@@ -1,0 +1,29 @@
+module tutorial.three_class @v0_2
+
+// Predict which of three sensors has the strongest signal.
+model SensorClassifier {
+    params { w:Tensor[3,3;f64] }
+    forward[B:dim](p:Self.params,x:Tensor[B,3;f64]) {
+        return x @ p.w
+    }
+}
+fn objective[B:dim](p:SensorClassifier.params,x:Tensor[B,3;f64],labels:Tensor[B;i64]) {
+    return cross_entropy(SensorClassifier.forward(p,x),labels)
+}
+fn correct[B:dim](p:SensorClassifier.params,x:Tensor[B,3;f64],labels:Tensor[B;i64]) {
+    return accuracy(SensorClassifier.forward(p,x),labels)
+}
+fn classify[B:dim](p:SensorClassifier.params,x:Tensor[B,3;f64]) {
+    return argmax_class(SensorClassifier.forward(p,x))
+}
+training sensors {
+    dataset "dataset.json"
+    loss objective metric correct trainable [p.w]
+    optimizer adamw weight_decay 0.01 lr 0.05
+    batch_size 4 epochs 12 shuffle true seed 31
+}
+test held_out for classify {
+    model "trained.json"
+    inputs "unseen.json"
+    assert result == [2,0,1]
+}

@@ -62,6 +62,8 @@ class Reader:
         self.constants = {}
         self.dimension_rules = []
         self.targets = {}
+        self.recipe_offsets = {}
+        self.precision_offset = 0
         self.recipes = {}
         self.adapters = {}
         self.merges = {}
@@ -516,12 +518,15 @@ class Reader:
         from .recipe import Training, validate
         name = self.name()
         self.active = name
+        offsets = self.recipe_offsets[name] = {"declaration": self.tokens[self.i-1][1]}
         if name in self.recipes:
             raise Fault("E-NAME", f"Duplicate training declaration {name}.")
         self.take("{")
         fields = {}
         while self.token != "}":
+            offset = self.tokens[self.i][1]
             key = self.name()
+            offsets[key] = offset
             if key in fields:
                 raise Fault("E-RECIPE", f"Duplicate training field {key}.")
             token = self.token
@@ -708,6 +713,7 @@ class Reader:
                 if len(self.ancestors)>1:
                     raise Fault("E-PROFILE","Declare the execution profile in the main module.")
                 self.requested_device = self.name()
+                self.precision_offset = self.tokens[self.i][1]
                 self.precision = self.token
                 self.i += 1
                 if self.precision not in ("f32","f64") or self.requested_device not in ("cpu","cuda"):
