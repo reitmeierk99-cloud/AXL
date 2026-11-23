@@ -80,7 +80,30 @@ In a study, `require group multi end_to_end >= 1 cases 2` selects rows tagged `m
 
 Write `reserve final arg.sku ["C3","D4"]`, `reserve final result [19,42]` or `reserve final wording [availability]` after the final table name. The compiler checks these values occur in final cases and are absent from train, validation and development. Development reservations exclude training and final cases and allow development validation data. Wording families are author-defined. AXL enforces one family per identical template across the four partitions. Choosing which paraphrases belong in a family still requires author judgment.
 
-## Observed results
+## Two-seed inventory run
+
+The current inventory example was exercised locally on Windows with single-thread CPU f64 training, Python 3.12.14, PyTorch 2.7.1+cpu and 804 optimizer updates per arm. The two sampler seeds use the same explicit parameter initializers.
+
+| Sampler seed | Baseline passed | Candidate passed | Gained | Lost |
+|---|---:|---:|---:|---:|
+| 17 | 20/32 | 22/32 | 4 | 2 |
+| 29 | 20/32 | 24/32 | 4 | 0 |
+
+The candidate gained all four held-out two-digit cases at both seeds. These test quantities 19 and 42 on C3 and D4. It lost the zero-quantity case on each SKU at seed 17. No case regressed at both seeds. Mean net gain was three cases per pair. Neither arm met all development requirements at either seed, so these scores describe the fixed-budget endpoints.
+
+A separate profile of the full candidate study at its declared seed 17 took 89.84 s. Times are exclusive, so finite-value checks inside an evaluation count toward validation. The profile recorded 8,050 weight scans and 17,678 reused checks.
+
+| Measured phase | Seconds |
+|---|---:|
+| forward | 14.32 |
+| backward | 12.78 |
+| optimizer | 5.95 |
+| validation | 36.01 |
+| evaluation | 15.01 |
+| checkpoint_io | 5.32 |
+| other | 0.44 |
+
+## Original archived results
 
 Neither study selected a model. At update 804 the baseline met one of five development requirements (single-digit stock), and the candidate met two (single-digit and two-digit stock). Both studies skipped final acceptance. We then evaluated the predeclared fixed-budget endpoints on the same 32 cases.
 
