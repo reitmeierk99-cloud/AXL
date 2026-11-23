@@ -62,6 +62,7 @@ class GeneratedConversations(unittest.TestCase):
             (folder/"model.axl").write_text((ROOT/"tool-training/model.axl").read_text().replace("Width = 336","Width = 12"))
             source = folder/"project.axl"
             text = SOURCE.read_text().replace("../tool-training/model.axl","model.axl").replace("[6,67,268,804]","[1,2]")
+            text = text.replace("test acceptance updates 804", "test acceptance updates 2")
             text = text.replace(">= 1 cases 2",">= 0 cases 2")
             def study(name, program):
                 source.write_text(program)
