@@ -43,3 +43,30 @@ spec stock_assistant for inventory_fit {
     task "Answer inventory questions using the current stock for the requested SKU."
     tools [lookup_stock]
 }
+
+fixture shelf_eight for lookup_stock {
+    ("C3") -> 8
+    missing unknown_sku
+}
+fixture shelf_three for lookup_stock {
+    ("C3") -> 3
+    missing unknown_sku
+}
+
+test inventory_digits for generation inventory_reply {
+    table shelf_eight {
+        group varied tags [held_out_sku,single_digit] args [("C3"),("D4")]
+            results [0,1,2,3,4,5,6,7,8,9]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}
+test inventory_limits for generation inventory_reply {
+    table shelf_eight {
+        group beyond_range tags [held_out_sku,two_digits] args [("C3")] results [12]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group reworded tags [held_out_sku,new_wording] args [("C3")] results [8]
+            prompt "How many units of {arg.sku}?" expect " answer {result}"
+        group missing_stock tags [known_error] args [("ZZ")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+    }
+}

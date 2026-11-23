@@ -66,6 +66,7 @@ class Reader:
         self.precision_offset = 0
         self.recipes = {}
         self.tool_contracts = {}
+        self.tool_fixtures = {}
         self.model_specs = {}
         self.adapters = {}
         self.merges = {}
@@ -760,6 +761,9 @@ class Reader:
                 elif self.accept("tool"):
                     from .model_spec import parse_tool
                     parse_tool(self)
+                elif self.accept("fixture"):
+                    from .tool_execution import parse_fixture
+                    parse_fixture(self)
                 elif self.accept("spec"):
                     from .model_spec import parse_spec
                     parse_spec(self)

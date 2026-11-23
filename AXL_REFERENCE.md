@@ -2,6 +2,10 @@
 
 AXL is an AI-primary, human-auditable model language. An author writes the model, loss, parameter selection, and training recipe in AXL. A reviewer can read the same source, inspect the typed graph, and check a real update. Python implements the current runtimes. The version in `module … @v0_2` identifies the source language. **0.41.0** identifies the implementation described here.
 
+## Tool-using text models
+
+This draft extends generation with typed local `fixture` declarations and generation tests with `table` groups. Use `generate --fixture` to dispatch one round trip, `generate --replay` to verify a receipt, and `test --case ... --row ...` to reproduce a single quality assertion. The [grammar, complete example and measured coverage](examples/inventory-spec/TOOL_TESTS.md) include tool errors and direct answers.
+
 ## Choose an execution path
 
 | Task | Backend and boundary | Runnable example or entry point | Acceptance test |

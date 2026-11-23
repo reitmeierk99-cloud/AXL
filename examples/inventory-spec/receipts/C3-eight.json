@@ -1,0 +1,89 @@
+{
+  "format": "axl-tool-turn-1",
+  "identity": {
+    "model_digest": "cb26115fad95d2faf3d92c449c249e748bd52acb7bfa3c7dc74ef1eb08096953",
+    "adapter_digest": null,
+    "source_digest": "51ade8be4bbe6a085a9a7938456aaa8ef7760ad990b1800f03a9bcfce5c10d53",
+    "policy": {
+      "entry": "InventoryLM.forward",
+      "model": null,
+      "max_new_tokens": 24,
+      "recipe": null,
+      "text": "stock_bytes",
+      "strategy": "greedy",
+      "temperature": 1.0,
+      "top_k": 257,
+      "seed": 0
+    },
+    "generation": "inventory_reply",
+    "fixture_digest": "7468bf059e0376fbb799a65831e7b103327c02b5653435c81e0a449522db67ea"
+  },
+  "fixtures": [
+    "shelf_eight"
+  ],
+  "prompt": "Stock C3?",
+  "transcript": {
+    "prompt": "Stock C3?",
+    "first": {
+      "prompt": "Stock C3?",
+      "continuation": " call lookup_stock(C3)",
+      "generated_ids": [
+        32,
+        99,
+        97,
+        108,
+        108,
+        32,
+        108,
+        111,
+        111,
+        107,
+        117,
+        112,
+        95,
+        115,
+        116,
+        111,
+        99,
+        107,
+        40,
+        67,
+        51,
+        41
+      ],
+      "utf8_valid": true,
+      "stop_reason": "tool_call"
+    },
+    "call": {
+      "tool": "lookup_stock",
+      "text": " call lookup_stock(C3)",
+      "arguments": {
+        "sku": "C3"
+      }
+    },
+    "outcome": {
+      "kind": "result",
+      "value": 8
+    },
+    "reply": {
+      "prompt": "Stock C3? call lookup_stock(C3) result 8",
+      "continuation": " answer 8",
+      "generated_ids": [
+        32,
+        97,
+        110,
+        115,
+        119,
+        101,
+        114,
+        32,
+        56,
+        257
+      ],
+      "utf8_valid": true,
+      "stop_reason": "eos"
+    },
+    "failure": null
+  },
+  "passed": true
+}

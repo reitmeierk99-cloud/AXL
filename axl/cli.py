@@ -151,6 +151,8 @@ def options(argv):
     prompt = generate.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt")
     prompt.add_argument("--prompt-file",type=Path)
+    prompt.add_argument("--replay",type=Path,help="Replay a recorded fixture-backed generation")
+    generate.add_argument("--fixture",action="append",help="Bind a declared local tool fixture (repeat per tool)")
     prompt.add_argument("--evaluate",choices=("train","validation"))
     generate.add_argument("--after",help="evaluate the suffix following the first literal delimiter")
     generate.add_argument("--max-new-tokens",type=int)
@@ -232,7 +234,8 @@ def options(argv):
     test = actions.add_parser("test", help="run native numeric and gradient assertions")
     test.add_argument("source", type=Path)
     test.add_argument("--target",choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
-    test.add_argument("--model",type=Path,help="Bind a saved model to a numeric test at execution time")
+    test.add_argument("--model",type=Path,help="Bind a saved model to a numeric test or generation tool table")
+    test.add_argument("--row",help="Replay one tool table row by its reported ID (requires --case)")
     test.add_argument("--case", help="run one named test")
     test.add_argument("--text", action="store_true", help="show a human-readable report")
     for action in ("edit", "undo"):
@@ -459,10 +462,12 @@ def compiled_command(opt,reader,program,revision=None):
         return upgrade_model(opt, reader)
     if opt.action == "test":
         if opt.target == "stdlib-cpu":
+            if opt.row is not None:
+                raise Fault("E-CAPABILITY","Tool-table generation requires torch-cpu.")
             from .portable_testing import run_cases
             return run_cases(reader, program, opt.case, opt.model)
         from .testing import run_cases
-        return run_cases(reader, program, opt.case, opt.model)
+        return run_cases(reader, program, opt.case, opt.model, opt.row)
     if opt.action=="check":
         if bool(opt.entry) != bool(opt.inputs):
             raise Fault("E-USAGE","Use --entry and --inputs together for shape checking.","cli")
@@ -623,7 +628,7 @@ def main(argv=None):
             print(render(result))
         else:
             print(json.dumps(result,allow_nan=False))
-        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build") and not result.get("passed",True) else 0
+        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate") and not result.get("passed",True) else 0
     except Fault as exc:
         data = exc.data
     except (OSError,ValueError,OverflowError,RuntimeError,RecursionError) as exc:

@@ -6,6 +6,8 @@ AXL is an AI-primary, human-auditable language for defining, building, training 
 
 **Writing AXL in a fresh checkout?** Start with [Write your first AXL program](AUTHORING.md). It includes the complete syntax, input data, expected values, and a code edit you can check. The [runtime source](axl), [examples](examples), and [tests](tests) are included in this repository.
 
+For a tool-using model, the [inventory example and replay guide](examples/inventory-spec/TOOL_TESTS.md) show how to bind local stock values, inspect a model-generated call and score a table of expected answers in AXL.
+
 ## Run one model
 
 From the root, using Python 3.12 on Windows:

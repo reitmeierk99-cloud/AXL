@@ -62,10 +62,18 @@ class Graph:
         self.cases = {}
         from .generation import GenerationCase
         from .parity import ParityCase
+        from .tool_tables import ToolTable
         for name, case in reader.tests.items():
             if isinstance(case, ParityCase):
                 self.cases[name] = fingerprint("parity-test", [self.entries[case.entry.name], case.model,
                                                                case.reference, case.atol, case.rtol] + ([case.adapter] if case.adapter else []))
+                continue
+            if isinstance(case,ToolTable):
+                policy = reader.generations[case.generation]
+                fixture = reader.tool_fixtures[case.fixture]
+                self.cases[name] = fingerprint("tool-table",[self.entries[case.entry.name],policy.policy(reader),
+                    policy.spec(reader).contract(),fixture.identity(),reader.tool_contracts[fixture.tool],
+                    list(reader.tool_contracts[fixture.tool]["arguments"].items()),case.groups])
                 continue
             if isinstance(case,GenerationCase):
                 config = reader.generations[case.generation]

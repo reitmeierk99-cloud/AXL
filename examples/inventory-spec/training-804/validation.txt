@@ -1,0 +1,6 @@
+Stock B4? call lookup_stock(B4) result 0 answer 0
+Stock B4? call lookup_stock(B4) result 2 answer 2
+Stock B4? call lookup_stock(B4) result 5 answer 5
+Stock B4? call lookup_stock(B4) result 7 answer 7
+Stock B4? call lookup_stock(B4) result 9 answer 9
+Define SKU. answer stock keeping unit

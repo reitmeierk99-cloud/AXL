@@ -69,3 +69,7 @@ The first command requires only the standard library. Build and generation use P
 Python 3.12.14 and PyTorch 2.7.1+cpu ran six updates at f64 on the four training documents. The 336-wide model had 1,012,368 trainable parameters. Validation loss moved from 3.06825 at epoch one to 2.57845 at epoch two. A fresh process reloaded step six and generated the six bytes ` call ` after `Stock C3?`. This was a generation smoke test. No executor dispatched a call.
 
 A separate clean checkout used the same graph, with Width set to 24 and an exact 12,408-parameter budget. It trained and reloaded at step six, with final validation loss 5.35729. The static contract tests also checked the inclusive budget boundary, frozen parameters, a dead operation, invalid tool signatures, an unresolved tool, an initialization mismatch, and planning without site-packages or corpus files. The independent-author trial and held-out inventory behavior remain open.
+
+## Native inventory behavior tests
+
+The next draft implements typed local tool dispatch, replay and source-authored coverage tables. Step 804 passed all 20 held-out single-digit combinations. The quantity-12 row failed at the answer, the reworded prompt failed at tool selection, and the unknown-SKU row failed at the argument. See the [reproduction guide and executable example](../examples/inventory-spec/TOOL_TESTS.md).
