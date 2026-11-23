@@ -14,7 +14,7 @@ from axl.authoring import resolved_initializers
 from axl.compiler import Reader
 from axl.corpus import read_corpora
 from axl.dataset import AdamW, bind_split
-from axl.runtime import train
+from axl.runtime import WeightChecks, train
 
 project = ROOT/"examples/inventory-spec/capabilities/project.axl"
 reader = Reader(project.read_text(), project)
@@ -22,17 +22,20 @@ program = reader.compile()
 fn = program["loss"]
 torch.set_num_threads(1)
 
-def run(arm, count=16, repetitions=5):
+def run(arm, count=16, repetitions=6):
     recipe = reader.recipes[arm]
     raw,_,_ = read_corpora(project,recipe)
     split = bind_split(raw,fn,resolved_initializers(reader,fn),torch)
     order = torch.randperm(len(raw["ids"]),generator=torch.Generator().manual_seed(recipe.seed))
     batches = [[split.args[k][order[i:i+2]] for k in ("tokens","targets","mask")] for i in range(0,2*count,2)]
-    timings = {"axl":[], "torch":[]}
+    modes = ("axl", "axl_exhaustive", "torch")
+    timings = {mode: [] for mode in modes}
     worst = {"loss":0., "weight":0.}
     for rep in range(repetitions+1):
         output = {}
-        for lang in (("axl","torch") if rep%2==0 else ("torch","axl")):
+        offset = rep % len(modes)
+        mode_order = modes[offset:] + modes[:offset]
+        for lang in (mode_order if rep % 2 else reversed(mode_order)):
             p = {k:v.detach().clone() for k,v in split.args["p"].items()}
             if lang == "torch":
                 step = make_step(p)
@@ -40,6 +43,7 @@ def run(arm, count=16, repetitions=5):
                 leaves = {"p."+k:v for k,v in p.items()}
                 names = list(leaves)
                 optimizer = AdamW((recipe.beta1,recipe.beta2,recipe.epsilon,recipe.weight_decay),leaves,names,torch)
+                weight_checks = WeightChecks(p.values()) if lang == "axl" else None
             losses = []
             start = perf_counter()
             for i,batch in enumerate(batches):
@@ -47,13 +51,16 @@ def run(arm, count=16, repetitions=5):
                     losses.append(step(batch))
                 else:
                     result, = train(program,fn,[p,*batch],leaves,names,[],1,recipe.lr,i,torch,reader,
-                                    adamw=optimizer,report_gradients=False)
+                                    adamw=optimizer,report_gradients=False,weight_checks=weight_checks)
                     losses.append((result["loss"],result["after"]))
             elapsed = perf_counter()-start
             if rep:
                 timings[lang].append(elapsed)
             output[lang] = p,torch.tensor(losses,dtype=torch.float64)
         ap,al = output["axl"]
+        old_weights,old_losses = output["axl_exhaustive"]
+        assert torch.equal(al, old_losses)
+        assert all(torch.equal(value, old_weights[name]) for name,value in ap.items())
         bp,bl = output["torch"]
         torch.testing.assert_close(al,bl,rtol=1e-8,atol=1e-9)
         worst["loss"] = max(worst["loss"],(al-bl).abs().max().item())

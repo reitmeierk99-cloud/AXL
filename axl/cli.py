@@ -391,7 +391,7 @@ def compiled_command(opt,reader,program,revision=None):
         from .framework import benchmark
         return benchmark(reader,opt.case,opt.replay)
     from .authoring import initialized_inputs
-    from .runtime import bind, execute, select, train
+    from .runtime import WeightChecks, bind, execute, select, train
     for option in ("out", "model_out", "adapter_out", "checkpoint"):
         output = getattr(opt, option, None)
         if output and (output.resolve()==opt.source.resolve() or output.resolve() in reader.dependencies or output.resolve() in reader.assets):
@@ -585,7 +585,9 @@ def compiled_command(opt,reader,program,revision=None):
         if any(p and p.resolve() == opt.model_out.resolve() for p in (opt.source, opt.inputs, opt.resume, opt.checkpoint)):
             raise Fault("E-ARTIFACT", "Choose a separate path for the inference model.", "train")
     start = restore(opt.resume,signature,leaves,torch) if opt.resume else 0
-    history = train(program,fn,args,leaves,opt.trainable,opt.observe_grad,opt.steps,opt.lr,start,torch,reader)
+    weight_checks = WeightChecks(leaf for name,leaf in leaves.items() if "." in name)
+    history = train(program,fn,args,leaves,opt.trainable,opt.observe_grad,opt.steps,opt.lr,start,torch,reader,
+                    weight_checks=weight_checks)
     if opt.checkpoint:
         parameters = {k:dict(shape=list(leaves[k].shape),data=leaves[k].detach().reshape(-1).tolist())
                       for k in opt.trainable}

@@ -8,7 +8,7 @@ from .cli import checkpoint_write, digest
 from .ir import Fault, Record, IndexTensor
 from .identity import Graph
 from .weight_store import PackedTensor
-from .runtime import bind, execute, select, tensor, train, input_shape
+from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape
 
 
 def read_json(path):
@@ -378,6 +378,7 @@ def _fit(opt, reader, program, torch, env, store):
     if audit and (sharded or schedule.accumulate!=1 or clip is not None):
         raise Fault("E-CAPABILITY","Update auditing requires unsharded batches without accumulation or clipping.")
     initial_seen = seen
+    weight_checks = WeightChecks(params.values())
     observer = getattr(opt,"probe_observer",None)
     if observer:
         observed = {n:v for n,v in data.leaves.items() if n.split(".")[0] in roots} | params
@@ -418,7 +419,7 @@ def _fit(opt, reader, program, torch, env, store):
         result, = train(program, fn, args, params, opt.trainable, [], 1, rate, step, torch,
                         reader, momentum=opt.momentum, velocity=velocity,adamw=adamw,report_gradients=audit,
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
-                        lr_scales=rates)
+                        lr_scales=rates,weight_checks=weight_checks)
         if study and study.exposure.active:
             study.exposure.observe(indices.tolist())
         if flush:

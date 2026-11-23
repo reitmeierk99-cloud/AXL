@@ -199,9 +199,30 @@ class FiniteChecks:
                     raise self.fault(name,ins)
 
 
+class WeightChecks:
+    """Successful checks of trainer-owned tensors, scoped to a single training run."""
+
+    def __init__(self, weights):
+        # Tensor keys keep their objects alive. Ephemeral adapter results and inference
+        # tensors (which have no mutation counter) take the ordinary checked path.
+        self.versions = {weight: None for weight in weights if not weight.is_inference()}
+
+    def is_finite(self, weight, torch, *, force=False):
+        if weight not in self.versions:
+            return torch.isfinite(weight).all().item()
+        version = weight._version
+        if not force and self.versions[weight] == version:
+            return True
+        if not torch.isfinite(weight).all().item():
+            self.versions[weight] = None
+            return False
+        self.versions[weight] = version
+        return True
+
+
 def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=None, checks=None, trace=None,
             verify_check=None, dimensions=None, rerun=None, failure_context=None, scores=None, capture=None,
-            cache=None, call_path=(), last_only=False, finite_checks=None):
+            cache=None, call_path=(), last_only=False, finite_checks=None, weight_checks=None):
     slots = list(args)
     if capture and len(capture[0])==1 and capture[0][0]<len(args):
         capture[1](args[capture[0][0]])
@@ -272,7 +293,7 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
                     child = (capture[0][1:],capture[1])
                 result = execute(program,program[ins.op],values,torch,reader,trace=trace,scores=scores,capture=child,
                                  cache=cache,call_path=call_path+(len(slots),) if cache is not None else (),
-                                 finite_checks=finite_checks)
+                                 finite_checks=finite_checks,weight_checks=weight_checks)
             if cache is not None and cache.audit is not None and not isinstance(result,dict) and slot not in fixed:
                 cache.audit(call_path,fn,slot,ins,result)
             if trace is not None and not isinstance(result, dict):
@@ -285,8 +306,13 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
             if not reuses_checked and not isinstance(ins.result, Record):
                 if finite_checks is not None:
                     finite_checks.add(result,fn.name,ins)
-                elif not torch.isfinite(result).all().item():
-                    raise Fault("E-NUMERIC", "Nonfinite floating-point result.","execute")
+                else:
+                    if weight_checks is not None and ins.op.startswith("field:"):
+                        finite = weight_checks.is_finite(result, torch)
+                    else:
+                        finite = torch.isfinite(result).all().item()
+                    if not finite:
+                        raise Fault("E-NUMERIC", "Nonfinite floating-point result.","execute")
             if slot in fixed:
                 constants[slot] = result
         except Fault as exc:
@@ -319,7 +345,8 @@ def gradients(loss,leaves,selected,torch):
 
 
 def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch, reader,
-          *, momentum=0.0, velocity=None, effective_args=None,adamw=None,report_gradients=True,prepare_update=None,lr_scales=None):
+          *, momentum=0.0, velocity=None, effective_args=None,adamw=None,report_gradients=True,prepare_update=None,lr_scales=None,
+          weight_checks=None):
     if fn.result not in (None,()):
         raise Fault("E-LOSS", "Loss must return a scalar or a rank-zero tensor.","train")
     select(trainable,leaves)
@@ -332,7 +359,7 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
     history = []
     def forward():
         inputs = effective_args(fn,args) if effective_args else args
-        return execute(program,fn,inputs,torch,reader)
+        return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks)
     for n in range(start+1,start+steps+1):
         loss = forward()
         before = loss.item()
@@ -349,7 +376,10 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
                     leaves[name].add_(direction,alpha=-rate)
                 else:
                     adamw.update(name,leaves[name],direction,n,rate)
-                if not torch.isfinite(leaves[name]).all().item():
+                weight = leaves[name]
+                finite = (weight_checks.is_finite(weight, torch, force=True) if weight_checks is not None
+                          else torch.isfinite(weight).all().item())
+                if not finite:
                     raise Fault("E-NUMERIC", f"Nonfinite optimizer update for {name}.", "train")
             after = forward()
         record = dict(step=n,loss=before,after=after.item())
