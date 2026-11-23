@@ -63,6 +63,10 @@ def plan_recipe(opt,reader):
         from .text_stream import window_store
         with window_store(opt.source,recipe) as (train,_,_):
             rows = train.rows
+    elif recipe.objective:
+        from .corpus import read_corpora
+        train, _, _ = read_corpora(opt.source, recipe)
+        rows = len(train["ids"])
     elif recipe.corpus is not None:
         from .corpus import read_documents, encode
         train,_,_ = read_documents(opt.source,recipe)
@@ -87,7 +91,16 @@ def plan_recipe(opt,reader):
     plan = Schedule.resolve(rows,recipe,recipe)
     points = sorted({1,max(1,plan.warmup),plan.total})
     group = recipe.batch_size*recipe.accumulate
-    return dict(recipe=key,rows=rows,microbatches_per_epoch=plan.batches,updates_per_epoch=plan.per_epoch,
+    inheritance = {}
+    if key in reader.recipe_parents:
+        from .recipe import public_fields
+        parent = reader.recipe_parents[key]
+        base = public_fields(reader.recipes[parent])
+        resolved = public_fields(recipe)
+        differences = {k: {"before": base.get(k), "after": resolved.get(k)}
+                       for k in sorted(base.keys() | resolved.keys()) if base.get(k) != resolved.get(k)}
+        inheritance = dict(extends=parent, differences=differences)
+    return dict(**inheritance,recipe=key,rows=rows,microbatches_per_epoch=plan.batches,updates_per_epoch=plan.per_epoch,
                 max_updates=plan.total,effective_batch=min(group,rows),last_batch_rows=(rows-1)%group+1,
                 warmup=plan.warmup,decay_to=plan.decay_to,lr_points=[[i,plan.rate(i)] for i in points],
                 clip_norm=recipe.clip_norm,eval_every_epochs=recipe.eval_every,select=recipe.select,

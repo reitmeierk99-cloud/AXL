@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from .cli import checkpoint_write, digest
 from .dataset import model_roots
+from .phase_profile import phase
 from .ir import Fault
 from .tool_tables import ToolTable, assess, expand, items
 
@@ -16,8 +17,6 @@ def prompts(case, reader):
 
 
 def parse_study(reader):
-    from .model_spec import count_literal
-    from .testing import number
     name = reader.name()
     if name in reader.studies:
         raise Fault("E-STUDY","Duplicate checkpoint study.",actual=name)
@@ -26,41 +25,20 @@ def parse_study(reader):
     recipe = reader.recipes.get(recipe_name)
     if not recipe or not recipe.text or recipe.adapter or recipe.select:
         raise Fault("E-STUDY","Choose a full-weight text recipe without another checkpoint selector.")
-    reader.take("{")
-    reader.take("updates")
-    updates = items(reader,lambda: count_literal(reader))
-    if updates[0] < 1 or updates != sorted(updates):
-        raise Fault("E-STUDY","Update numbers must be positive and strictly increasing.")
-    reader.take("development")
-    development = reader.name()
-    thresholds = {}
-    gates = []
-    while reader.accept("require"):
-        tag = reader.name() if reader.accept("group") else None
-        metric = reader.name()
-        reader.take(">=")
-        cutoff = number(reader)
-        if metric not in ("arguments","answer","end_to_end") or not 0 <= cutoff <= 1:
-            raise Fault("E-STUDY","Use a distinct supported rate and a threshold from zero to one.")
-        if tag is None:
-            if metric in thresholds:
-                raise Fault("E-STUDY","Duplicate metric threshold.",actual=metric)
-            thresholds[metric] = cutoff
-        else:
-            reader.take("cases")
-            minimum = count_literal(reader)
-            if minimum<1 or any((g["tag"],g["metric"])==(tag,metric) for g in gates):
-                raise Fault("E-STUDY","Use a positive case minimum and unique group metric.")
-            gates.append(dict(tag=tag,metric=metric,rate=cutoff,cases=minimum))
-    if not thresholds and not gates:
-        raise Fault("E-STUDY","Declare at least one development threshold.")
-    reader.take("final")
-    final = reader.name()
-    from .conversation_tables import parse_reservation, validate_splits, examples
-    rules = []
-    while reader.accept("reserve"):
-        rules.append(parse_reservation(reader,recipe))
-    reader.take("}")
+    if reader.accept("uses"):
+        parent = reader.name()
+        if parent not in reader.studies:
+            raise Fault("E-STUDY", "Reuse a preceding study.", actual=parent)
+        template = reader.studies[parent]
+        updates, development, final = template["updates"], template["development"], template["final"]
+        thresholds, gates = template["thresholds"], template.get("groups", [])
+        rules = template.get("reservations", [])
+        if rules and (set(recipe.turn_tables or {}) != {"corpus", "validation"}
+                      or recipe.objective != reader.recipes[template["recipe"]].objective):
+            raise Fault("E-SPLIT", "Reuse reservations with generated tables for the same tool.")
+    else:
+        updates, development, final, thresholds, gates, rules = study_body(reader, recipe)
+    from .conversation_tables import validate_splits, examples
     for case_name in (development,final):
         case = reader.tests.get(case_name)
         if (not isinstance(case,ToolTable) or model_roots(case.entry) != model_roots(reader.functions[recipe.loss])
@@ -95,6 +73,47 @@ def parse_study(reader):
         reader.studies[name]["reservations"] = rules
 
 
+def study_body(reader, recipe):
+    from .model_spec import count_literal
+    from .testing import number
+    reader.take("{")
+    reader.take("updates")
+    updates = items(reader,lambda: count_literal(reader))
+    if updates[0] < 1 or updates != sorted(updates):
+        raise Fault("E-STUDY","Update numbers must be positive and strictly increasing.")
+    reader.take("development")
+    development = reader.name()
+    thresholds = {}
+    gates = []
+    while reader.accept("require"):
+        tag = reader.name() if reader.accept("group") else None
+        metric = reader.name()
+        reader.take(">=")
+        cutoff = number(reader)
+        if metric not in ("arguments","answer","end_to_end") or not 0 <= cutoff <= 1:
+            raise Fault("E-STUDY","Use a distinct supported rate and a threshold from zero to one.")
+        if tag is None:
+            if metric in thresholds:
+                raise Fault("E-STUDY","Duplicate metric threshold.",actual=metric)
+            thresholds[metric] = cutoff
+        else:
+            reader.take("cases")
+            minimum = count_literal(reader)
+            if minimum<1 or any((g["tag"],g["metric"])==(tag,metric) for g in gates):
+                raise Fault("E-STUDY","Use a positive case minimum and unique group metric.")
+            gates.append(dict(tag=tag,metric=metric,rate=cutoff,cases=minimum))
+    if not thresholds and not gates:
+        raise Fault("E-STUDY","Declare at least one development threshold.")
+    reader.take("final")
+    final = reader.name()
+    from .conversation_tables import parse_reservation
+    rules = []
+    while reader.accept("reserve"):
+        rules.append(parse_reservation(reader,recipe))
+    reader.take("}")
+    return updates, development, final, thresholds, gates, rules
+
+
 class Study:
     def __init__(self, plan, folder, reader, program, torch, env):
         self.plan = plan
@@ -116,7 +135,8 @@ class Study:
         return self.folder / f"step-{step}.model.json"
 
     def evaluate(self, case_name, path, filename):
-        report = assess(self.reader.tests[case_name],self.reader,self.program,path,self.torch,self.env)
+        with phase("evaluation"):
+            report = assess(self.reader.tests[case_name],self.reader,self.program,path,self.torch,self.env)
         gates = self.plan.get("groups",[])
         verdicts = []
         for gate in gates:

@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import math
 import warnings
+from .phase_profile import active, finite as finite_tensor, phase
 from .ir import Fault, OPS, Record, IndexTensor, parameter_axes
 
 precision = ContextVar("axl_precision", default="f64")
@@ -205,15 +206,22 @@ class WeightChecks:
     def __init__(self, weights):
         # Tensor keys keep their objects alive. Ephemeral adapter results and inference
         # tensors (which have no mutation counter) take the ordinary checked path.
+        self.profile = active.get()
         self.versions = {weight: None for weight in weights if not weight.is_inference()}
 
     def is_finite(self, weight, torch, *, force=False):
         if weight not in self.versions:
-            return torch.isfinite(weight).all().item()
+            if self.profile is not None:
+                self.profile.weight_scans += 1
+            return finite_tensor(weight, torch)
         version = weight._version
         if not force and self.versions[weight] == version:
+            if self.profile is not None:
+                self.profile.weight_reuses += 1
             return True
-        if not torch.isfinite(weight).all().item():
+        if self.profile is not None:
+            self.profile.weight_scans += 1
+        if not finite_tensor(weight, torch):
             self.versions[weight] = None
             return False
         self.versions[weight] = version
@@ -310,7 +318,7 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
                     if weight_checks is not None and ins.op.startswith("field:"):
                         finite = weight_checks.is_finite(result, torch)
                     else:
-                        finite = torch.isfinite(result).all().item()
+                        finite = finite_tensor(result, torch)
                     if not finite:
                         raise Fault("E-NUMERIC", "Nonfinite floating-point result.","execute")
             if slot in fixed:
@@ -339,7 +347,7 @@ def gradients(loss,leaves,selected,torch):
     else:
         grads = (None,)*len(selected)
     result = {n:(g if g is not None else torch.zeros_like(leaves[n])) for n,g in zip(selected,grads)}
-    if any(not torch.isfinite(g).all().item() for g in result.values()):
+    if any(not finite_tensor(g, torch) for g in result.values()):
         raise Fault("E-NUMERIC", "Nonfinite gradient.", "train")
     return result
 
@@ -359,12 +367,14 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
     history = []
     def forward():
         inputs = effective_args(fn,args) if effective_args else args
-        return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks)
+        with phase("forward"):
+            return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks)
     for n in range(start+1,start+steps+1):
         loss = forward()
         before = loss.item()
-        grads = gradients(loss,leaves,selected,torch)
-        with torch.no_grad():
+        with phase("backward"):
+            grads = gradients(loss,leaves,selected,torch)
+        with torch.no_grad(), phase("optimizer"):
             update = prepare_update(grads) if prepare_update else grads
             for name in trainable if update else ():
                 direction = update[name]
@@ -378,9 +388,10 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
                     adamw.update(name,leaves[name],direction,n,rate)
                 weight = leaves[name]
                 finite = (weight_checks.is_finite(weight, torch, force=True) if weight_checks is not None
-                          else torch.isfinite(weight).all().item())
+                          else finite_tensor(weight, torch))
                 if not finite:
                     raise Fault("E-NUMERIC", f"Nonfinite optimizer update for {name}.", "train")
+        with torch.no_grad():
             after = forward()
         record = dict(step=n,loss=before,after=after.item())
         if report_gradients:

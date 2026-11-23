@@ -64,6 +64,7 @@ def options(argv):
     experiment = actions.add_parser("experiment",help="Compare two fixed-budget studies on identical cases")
     experiment.add_argument("source",type=Path)
     experiment.add_argument("--case",required=True)
+    experiment.add_argument("--seeds", type=int, nargs="+", help="Train both recipes at each listed sampler seed")
     mode = experiment.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out",type=Path,help="Train both endpoints into a new directory")
     mode.add_argument("--models",nargs=2,type=Path,metavar=("BASE","CANDIDATE"))
@@ -283,9 +284,12 @@ def options(argv):
     export.add_argument("--out",type=Path,required=True)
     profile = actions.add_parser("profile",help="run a training recipe in fresh CPU f64 and f32 processes")
     profile.add_argument("source",type=Path)
-    profile.add_argument("--recipe")
+    subject = profile.add_mutually_exclusive_group()
+    subject.add_argument("--recipe")
+    subject.add_argument("--study", help="Profile a complete checkpoint study with --breakdown")
+    profile.add_argument("--breakdown", action="store_true", help="Measure exclusive CPU training phases and weight checks")
     profile.add_argument("--target", choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
-    profile.add_argument("--steps",type=int,help="maximum stdlib optimizer updates per run")
+    profile.add_argument("--steps",type=int,help="maximum updates for stdlib or for a CPU recipe with --breakdown")
     profile.add_argument("--repeats",type=int,help="independent measurements per stdlib gradient mode")
     tokenize = actions.add_parser("tokenize",help="inspect a text contract's exact token IDs and decoded bytes")
     tokenize.add_argument("source",type=Path)
@@ -397,6 +401,13 @@ def compiled_command(opt,reader,program,revision=None):
         if output and (output.resolve()==opt.source.resolve() or output.resolve() in reader.dependencies or output.resolve() in reader.assets):
             raise Fault("E-ARTIFACT", "Output would overwrite an imported AXL file.", path=str(output))
     if opt.action=="profile":
+        if opt.breakdown:
+            if opt.target != "torch-cpu" or opt.repeats is not None or (opt.steps is not None and (opt.steps < 1 or opt.study)):
+                raise Fault("E-USAGE", "Use --breakdown on torch-cpu; optional positive --steps applies to a recipe.")
+            from .profiling import breakdown
+            return breakdown(opt, reader, program)
+        if opt.study:
+            raise Fault("E-USAGE", "Use --breakdown to profile a study.")
         if opt.target == "stdlib-cpu":
             from .portable_profile import profile
             return profile(opt,reader)

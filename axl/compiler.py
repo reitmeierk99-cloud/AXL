@@ -62,6 +62,8 @@ class Reader:
         self.constants = {}
         self.dimension_rules = []
         self.targets = {}
+        self.recipe_fields = {}
+        self.recipe_parents = {}
         self.recipe_offsets = {}
         self.precision_offset = 0
         self.recipes = {}
@@ -527,6 +529,9 @@ class Reader:
         offsets = self.recipe_offsets[name] = {"declaration": self.tokens[self.i-1][1]}
         if name in self.recipes:
             raise Fault("E-NAME", f"Duplicate training declaration {name}.")
+        parent = self.name() if self.accept("extends") else None
+        if parent is not None and parent not in self.recipes:
+            raise Fault("E-RECIPE", "Extend a preceding training recipe.", actual=parent)
         self.take("{")
         fields = {}
         while self.token != "}":
@@ -622,6 +627,13 @@ class Reader:
                 self.i += 1
             else:
                 raise Fault("E-RECIPE", f"Unknown training field {key}.")
+        if parent is not None:
+            from .recipe import inherit_fields
+            fields = inherit_fields(self.recipe_fields[parent], fields)
+            self.recipe_parents[name] = parent
+            self.recipe_offsets[name] = self.recipe_offsets[parent] | offsets
+        # Keep declared inputs before expanding text contracts, adapters and defaults.
+        self.recipe_fields[name] = fields.copy()
         if "text" in fields:
             spec = self.text_specs.get(fields["text"])
             if spec is None or {"context","tokenizer","documents","padding"} & fields.keys():

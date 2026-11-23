@@ -35,6 +35,33 @@ foreach ($run in 'baseline-run','candidate-run') {
 
 Run those two endpoint tests after both studies finish. They measure each model at exactly 804 updates. Study selection uses only the development table. The separate endpoint test never selects weights for release.
 
+## Inherit, profile and repeat an experiment
+
+The inventory candidate changes one field. The study reuses the baseline checkpoint schedule, pass thresholds, and split reservations. The compiler checks those reservations against the expanded corpus.
+
+```axl
+training candidate extends baseline {
+    corpus expanded
+}
+study candidate_study for candidate uses baseline_study
+```
+
+From the repository root in PowerShell, run:
+
+```powershell
+$p = 'examples/inventory-spec/capabilities/project.axl'
+python -m axl plan $p --recipe candidate
+python -m axl profile $p --recipe candidate --breakdown --steps 16
+python -m axl profile $p --study candidate_study --breakdown
+python -m axl experiment $p --case inventory_ab --seeds 17 29 --out inventory-seeds
+```
+
+The plan reports the parent, resolved field differences and training schedule. The phase profile measures one CPU run at the precision declared in the source. It reports exclusive wall-clock seconds for predictions and loss, backpropagation, optimizer updates, finite-value validation, evaluation, model export and remaining work. Weight scans and reused checks are counted separately. A short recipe profile can finish before its first evaluation. A study profile exercises all scheduled checkpoint evaluations. Temporary model files are cleaned up after measurement.
+
+To make seeds part of the source, add `seeds [17,29]` after `test acceptance updates 804` inside the experiment. The CLI seed list overrides the declaration for a fresh run. Each seed controls the minibatch order for both recipes. Explicit weight-initializer seeds continue to control the initial weights.
+
+The sweep writes a subdirectory per seed and a top-level `comparison.json` after every pair has completed. Each pair records its effective sampler seed, CPU, operating system, AXL/Python/PyTorch versions and thread counts. The summary links every comparison and identifies rows gained or lost at every seed. `mean_net_gain` is the mean of cases gained minus cases lost per pair. Existing saved model and report pairs can still be compared individually.
+
 ## Authoring
 
 Declare the tool before its corpus. A group expands its argument tuples, outcomes and prompt variants as a Cartesian product in a stable order. A direct group generates user/answer pairs without a call. An error group feeds a declared tool error into the assistant's context. Multi-argument tools use positional tuples checked against the tool signature. `range(lo,hi)` is inclusive, ascending and limited to 100,000 i64 values. The implementation materializes the expanded corpora in memory.

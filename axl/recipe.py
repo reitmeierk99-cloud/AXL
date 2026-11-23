@@ -1,5 +1,5 @@
 """Checked model training declarations for the local CPU authoring profile."""
-from dataclasses import dataclass
+from dataclasses import dataclass, fields as dataclass_fields
 import math
 from pathlib import Path
 from types import SimpleNamespace
@@ -52,6 +52,50 @@ class Training:
     fields: dict | None = None
     objective: tuple | None = None
     turn_tables: dict | None = None
+
+
+def inherit_fields(base, overrides):
+    inherited = base.copy()
+    if "dataset" in overrides and "corpus" in base:
+        for key in ("corpus", "mix", "validation", "turn_tables", "objective", "text",
+                    "context", "tokenizer", "documents", "padding", "fields"):
+            inherited.pop(key, None)
+    if "corpus" in overrides and "dataset" in base:
+        inherited.pop("dataset")
+        inherited.pop("fields", None)
+    tables = dict(inherited.get("turn_tables", {}))
+    for key in ("corpus", "validation"):
+        if key in overrides:
+            tables.pop(key, None)
+    if "corpus" in overrides:
+        inherited.pop("mix", None)
+    tables.update(overrides.get("turn_tables", {}))
+    initialization = {"parameters", "use_native", "from_weights", "from_model"}
+    if initialization & overrides.keys():
+        for key in initialization:
+            inherited.pop(key, None)
+    text_options = {"text", "context", "tokenizer", "documents", "padding"}
+    if "text" in overrides or ("text" in inherited and text_options & overrides.keys()):
+        for key in text_options:
+            inherited.pop(key, None)
+    if "optimizer" in overrides and overrides["optimizer"] != base.get("optimizer", "sgd"):
+        for key in ("momentum", "beta1", "beta2", "epsilon", "weight_decay"):
+            inherited.pop(key, None)
+    fields = inherited | overrides
+    fields.pop("turn_tables", None)
+    if tables:
+        fields["turn_tables"] = tables
+    return fields
+
+
+def public_fields(recipe):
+    derived = {"mix", "turn_tables", "use_native", "portable_text"}
+    visible = {f.name: getattr(recipe, f.name) for f in dataclass_fields(recipe) if f.name not in derived}
+    if recipe.use_native:
+        visible["parameters"] = "native"
+    if recipe.objective:
+        visible["objective"] = recipe.objective[0]
+    return visible
 
 
 def parameter_types(fn):

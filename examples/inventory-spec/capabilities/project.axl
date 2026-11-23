@@ -35,11 +35,8 @@ training baseline {
     loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
     batch_size 2 epochs 13 seed 17
 }
-training candidate {
-    corpus expanded validation validation_rows parameters native text stock_bytes
-    objective tool_turns(lookup_stock)
-    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
-    batch_size 2 epochs 13 seed 17
+training candidate extends baseline {
+    corpus expanded
 }
 generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
 test development for generation reply {
@@ -87,22 +84,7 @@ study baseline_study for baseline {
     reserve development wording [units]
     reserve final wording [availability]
 }
-study candidate_study for candidate {
-    updates [6,67,268,804]
-    development development
-    require group single end_to_end >= 1 cases 2
-    require group multi end_to_end >= 1 cases 2
-    require group unfamiliar end_to_end >= 1 cases 2
-    require group missing end_to_end >= 1 cases 2
-    require group direct end_to_end >= 1 cases 2
-    final acceptance
-    reserve development arg.sku ["B4","X3","X4"]
-    reserve final arg.sku ["C3","D4","Y3","Y4"]
-    reserve development result [17,38]
-    reserve final result [19,42]
-    reserve development wording [units]
-    reserve final wording [availability]
-}
+study candidate_study for candidate uses baseline_study
 
 experiment inventory_ab {
     baseline baseline_study candidate candidate_study

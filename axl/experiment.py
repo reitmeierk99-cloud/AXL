@@ -1,5 +1,7 @@
 """Fixed-budget paired study, saved-weight evaluation and receipt comparison."""
-from dataclasses import asdict
+from copy import copy
+from dataclasses import asdict, replace
+import platform
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -21,6 +23,13 @@ def parse_experiment(reader):
         plan[key] = reader.name()
     reader.take("updates")
     plan["updates"] = count_literal(reader)
+    if reader.accept("seeds"):
+        reader.take("[")
+        seeds = [count_literal(reader)]
+        while reader.accept(","):
+            seeds.append(count_literal(reader))
+        reader.take("]")
+        plan["seeds"] = validated_seeds(seeds)
     reader.take("}")
     if plan["baseline"] == plan["candidate"]:
         raise Fault("E-EXPERIMENT","Select two distinct studies.")
@@ -29,6 +38,26 @@ def parse_experiment(reader):
         if not study or study["final"] != plan["test"] or study["updates"][-1] != plan["updates"]:
             raise Fault("E-EXPERIMENT","Both studies need the shared final table and update budget.",actual=plan[key])
     reader.experiments[name] = plan
+
+
+def validated_seeds(seeds):
+    if not seeds or len(seeds) != len(set(seeds)) or any(not 0 <= s < 2**64 for s in seeds):
+        raise Fault("E-EXPERIMENT", "Use distinct unsigned 64-bit sampler seeds.")
+    return list(seeds)
+
+
+def host_details(torch, env):
+    from . import __version__
+    cpu = platform.processor() or platform.machine()
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text(errors="replace").splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "model name":
+                cpu = value.strip()
+                break
+    return dict(env, axl=__version__, cpu=cpu, os=platform.platform(), threads=torch.get_num_threads(),
+                interop_threads=torch.get_num_interop_threads())
 
 
 def settings(reader,study):
@@ -78,13 +107,54 @@ def pair(reports,case,case_id,budget):
 
 
 def experiment(opt,reader,program):
+    plan = reader.experiments.get(opt.case)
+    if not plan:
+        raise Fault("E-EXPERIMENT","Choose a declared experiment.",expected=list(reader.experiments))
+    cli_seeds = getattr(opt, "seeds", None)
+    seeds = validated_seeds(cli_seeds) if cli_seeds is not None else plan.get("seeds")
+    if not seeds or (opt.out is None and cli_seeds is None):
+        return single_pair(opt, reader, program, plan)
+    if not opt.out:
+        raise Fault("E-EXPERIMENT", "A seed sweep trains fresh pairs and requires --out.")
+    out = Path(opt.out).resolve()
+    if out.exists():
+        raise Fault("E-ARTIFACT", "Use a new experiment output directory.")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out.parent) as temp:
+        folder = Path(temp)/"sweep"
+        folder.mkdir()
+        runs, cases = [], {}
+        for seed in seeds:
+            seeded = copy(reader)
+            seeded.recipes = reader.recipes.copy()
+            for side in ("baseline", "candidate"):
+                name = reader.studies[plan[side]]["recipe"]
+                seeded.recipes[name] = replace(reader.recipes[name], seed=seed)
+            label = f"seed-{seed}"
+            args = copy(opt)
+            args.out = folder/label
+            pair_result = single_pair(args, seeded, program, plan, seed=seed)
+            counts = pair_result["counts"]
+            runs.append(dict(seed=seed, comparison=f"{label}/comparison.json", counts=counts,
+                             net_gain=counts["gained"]-counts["lost"], environment=pair_result["environment"]))
+            for row in pair_result["rows"]:
+                by_status = cases.setdefault(row["row"], {k:[] for k in counts})
+                by_status[row["status"]].append(seed)
+        result = dict(format="axl-seed-sweep-1", experiment=opt.case, seeds=seeds, updates=plan["updates"],
+                      source_digest=reader.source_digest(), table_id=pair_result["table_id"], runs=runs,
+                      mean_net_gain=sum(run["net_gain"] for run in runs)/len(runs),
+                      cases=cases, consistent_gains=[k for k,v in cases.items() if v["gained"]==seeds],
+                      consistent_losses=[k for k,v in cases.items() if v["lost"]==seeds])
+        checkpoint_write(folder/"comparison.json", result)
+        folder.rename(out)
+    return result
+
+
+def single_pair(opt, reader, program, plan, *, seed=None):
     from .checkpoint_study import run_study
     from .cli import environment
     from .dataset import read_json
     from .identity import Graph
-    plan = reader.experiments.get(opt.case)
-    if not plan:
-        raise Fault("E-EXPERIMENT","Choose a declared experiment.",expected=list(reader.experiments))
     case = reader.tests[plan["test"]]
     cid = Graph(reader).cases[case.name]
     sides = ("baseline","candidate")
@@ -100,6 +170,8 @@ def experiment(opt,reader,program):
     if opt.reports:
         return compare([read_json(p) for p in opt.reports],"saved_reports")
     torch,env = environment()
+    if seed is not None:
+        header.update(seed=seed, environment=host_details(torch, env))
     def endpoint(path):
         return dict(assess(case,reader,program,path,torch,env),case_id=cid)
     if opt.models:

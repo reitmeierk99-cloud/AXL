@@ -8,6 +8,7 @@ from .cli import checkpoint_write, digest
 from .ir import Fault, Record, IndexTensor
 from .identity import Graph
 from .weight_store import PackedTensor
+from .phase_profile import finite, phase
 from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape
 
 
@@ -59,17 +60,18 @@ def model_roots(fn):
 
 
 def export_model(path, reader, fn, arguments, env, step, *, text_spec=None,lineage=None,inherited_text=None,origin=None):
-    roots = model_roots(fn)
-    if text_spec is None and inherited_text is None and origin is None:
-        contracts = {reader.text_specs[r.text] for r in reader.recipes.values() if r.text and r.loss==fn.name}
-        if len(contracts)>1:
-            raise Fault("E-TEXT-CONTRACT","Select the intended text recipe with build before exporting.")
-        text_spec = next(iter(contracts),None)
-    save(path, "axl-model-2", dict(source=reader.source_digest(), identity=Graph(reader).contract(roots),
-         environment=env, roots=roots, parameters={n: encode_tree(arguments[n]) for n in roots}, step=step,
-         **({"text_contract":text_spec.contract()} if text_spec is not None else
-            {"text_contract":inherited_text} if inherited_text is not None else {}),
-         **({"lineage":lineage} if lineage is not None else {}),**({"origin":origin} if origin is not None else {})))
+    with phase("checkpoint_io"):
+        roots = model_roots(fn)
+        if text_spec is None and inherited_text is None and origin is None:
+            contracts = {reader.text_specs[r.text] for r in reader.recipes.values() if r.text and r.loss==fn.name}
+            if len(contracts)>1:
+                raise Fault("E-TEXT-CONTRACT","Select the intended text recipe with build before exporting.")
+            text_spec = next(iter(contracts),None)
+        save(path, "axl-model-2", dict(source=reader.source_digest(), identity=Graph(reader).contract(roots),
+             environment=env, roots=roots, parameters={n: encode_tree(arguments[n]) for n in roots}, step=step,
+             **({"text_contract":text_spec.contract()} if text_spec is not None else
+                {"text_contract":inherited_text} if inherited_text is not None else {}),
+             **({"lineage":lineage} if lineage is not None else {}),**({"origin":origin} if origin is not None else {})))
 
 
 def validate_batch_types(fn, roots):
@@ -204,6 +206,7 @@ def restore_tensors(raw, live, torch):
 
 class AdamW:
     def __init__(self,settings,params,names,torch):
+        self.torch = torch
         self.beta1,self.beta2,self.epsilon,self.decay = settings
         self.moments = {key:{n:torch.zeros_like(params[n]) for n in names} for key in ("first","second")}
 
@@ -212,7 +215,7 @@ class AdamW:
         square = self.moments["second"][name]
         mean.lerp_(grad,1-self.beta1)
         square.mul_(self.beta2).addcmul_(grad,grad,value=1-self.beta2)
-        if not mean.isfinite().all().item() or not square.isfinite().all().item():
+        if not finite(mean, self.torch) or not finite(square, self.torch):
             raise Fault("E-NUMERIC",f"Nonfinite AdamW state for {name}.","train")
         denom = square.sqrt().div_(math.sqrt(1-self.beta2**step)).add_(self.epsilon)
         param.mul_(1-lr*self.decay).addcdiv_(mean,denom,value=-lr/(1-self.beta1**step))
@@ -445,7 +448,7 @@ def _fit(opt, reader, program, torch, env, store):
             history.append(dict(step=step, epoch=epoch + 1, ids=[data.ids[i] for i in indices.tolist()],
                                 loss=result["loss"], after=result["after"]))
         if end_epoch and ((epoch+1)%every==0 or epoch+1==opt.epochs):
-            with torch.no_grad():
+            with torch.no_grad(), phase("evaluation"):
                 def measure(entry,split,counts=None):
                     if store:
                         return split.measure(entry,program,reader,torch,opt.batch_size,effective_args,counts)
