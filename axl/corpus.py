@@ -140,7 +140,7 @@ def read_documents(source,recipe,*,origins=None):
     return train,valid,paths
 
 
-def read_corpora(source,recipe,*,preview_rows=None,preview_roles=None,reserved_prompts=(),development_prompts=()):
+def read_corpora(source,recipe,*,preview_rows=None,preview_roles=None,exposure=None,reserved_prompts=(),development_prompts=()):
     origins = []
     train,valid,paths = read_documents(source,recipe,origins=origins)
     for label,lines in (("train",train),("validation",valid)):
@@ -164,6 +164,8 @@ def read_corpora(source,recipe,*,preview_rows=None,preview_roles=None,reserved_p
             preview_roles[label] = [list(line.roles)+[("eos",1)] for line in lines]
     spec = getattr(recipe,"portable_text",None)
     split = windows(train,recipe.context,spec)
+    if exposure is not None and (recipe.turn_tables or {}).get("corpus"):
+        exposure.bind(train,split)
     if recipe.mix:
         for i,key in enumerate(split["ids"]):
             line = int(key.split(":",1)[0])

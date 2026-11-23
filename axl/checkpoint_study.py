@@ -109,6 +109,8 @@ class Study:
         self.checks = []
         self.selected = None
         self.keep_last = False
+        from .exposure import Exposure
+        self.exposure = Exposure()
 
     def checkpoint_path(self, step):
         return self.folder / f"step-{step}.model.json"
@@ -136,6 +138,8 @@ class Study:
 
     def evaluate_step(self, step, path):
         check = self.evaluate(self.plan["development"],path,f"development-{step}.json")
+        if self.exposure.active:
+            check["exposure"] = self.exposure.snapshot()
         self.checks.append(check)
         if self.selected is None and check["qualifies"]:
             self.selected = step

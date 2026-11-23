@@ -13,7 +13,20 @@ def parse_corpus(reader):
     tool = reader.name()
     if tool not in reader.tool_contracts:
         raise Fault("E-TOOL","Declare the corpus tool first.",actual=tool)
-    reader.conversations[name] = dict(tool=tool,groups=parse_groups(reader,reader.tool_contracts[tool]))
+    groups = []
+    parent = None
+    if reader.accept("extends"):
+        parent = reader.name()
+        base = reader.conversations.get(parent)
+        if base is None or base["tool"] != tool:
+            raise Fault("E-CORPUS","Extend a preceding corpus for the same tool.",actual=parent)
+        groups.extend(base["groups"])
+    additions = parse_groups(reader,reader.tool_contracts[tool])
+    if {g["name"] for g in groups} & {g["name"] for g in additions}:
+        raise Fault("E-CORPUS","An extension must give new groups distinct names.")
+    reader.conversations[name] = dict(tool=tool,groups=groups+additions)
+    if parent is not None:
+        reader.conversations[name]["extends"] = parent
 
 
 def examples(groups, tool, sig):
@@ -35,11 +48,12 @@ def training_turns(table, recipe):
     tool,sig = recipe.objective
     rows = []
     seen = set()
-    for _,row in examples(table["groups"],tool,sig):
+    for group,row in examples(table["groups"],tool,sig):
         turn = conversation(row,recipe.objective,recipe.context)
         if turn in seen:
             raise Fault("E-CORPUS","Duplicate generated training conversation.",actual=row)
         seen.add(turn)
+        turn.group = group['name']
         turn.example = row
         rows.append(turn)
     return rows

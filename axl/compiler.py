@@ -66,6 +66,7 @@ class Reader:
         self.precision_offset = 0
         self.recipes = {}
         self.studies = {}
+        self.experiments = {}
         self.tool_contracts = {}
         self.tool_fixtures = {}
         self.model_specs = {}
@@ -791,6 +792,9 @@ class Reader:
                 elif self.accept("conversations"):
                     from .conversation_tables import parse_corpus
                     parse_corpus(self)
+                elif self.accept("experiment"):
+                    from .experiment import parse_experiment
+                    parse_experiment(self)
                 elif self.accept("study"):
                     from .checkpoint_study import parse_study
                     parse_study(self)

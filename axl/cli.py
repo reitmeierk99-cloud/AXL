@@ -61,6 +61,13 @@ def options(argv):
     starter = actions.add_parser("init",help="Create an editable numeric or text project")
     starter.add_argument("directory",type=Path)
     starter.add_argument("--template",choices=("numeric","text"),default="numeric")
+    experiment = actions.add_parser("experiment",help="Compare two fixed-budget studies on identical cases")
+    experiment.add_argument("source",type=Path)
+    experiment.add_argument("--case",required=True)
+    mode = experiment.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out",type=Path,help="Train both endpoints into a new directory")
+    mode.add_argument("--models",nargs=2,type=Path,metavar=("BASE","CANDIDATE"))
+    mode.add_argument("--reports",nargs=2,type=Path,metavar=("BASE","CANDIDATE"))
     study = actions.add_parser("study",help="Evaluate declared updates in one continuous training run")
     study.add_argument("source",type=Path)
     study.add_argument("--case",required=True)
@@ -377,6 +384,9 @@ def compiled_command(opt,reader,program,revision=None):
     if opt.action in ("run","train") and getattr(opt,"target",None)=="stdlib-cpu":
         from .portable import run
         return run(opt,reader,program)
+    if opt.action == "experiment":
+        from .experiment import experiment
+        return experiment(opt,reader,program)
     if opt.action == "benchmark":
         from .framework import benchmark
         return benchmark(reader,opt.case,opt.replay)

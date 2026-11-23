@@ -147,7 +147,7 @@ def read_dataset(opt, fn, roots, torch, starting=None):
         from .corpus import read_corpora
         study = getattr(opt,"checkpoint_study",None)
         raw_train,raw_valid,paths = read_corpora(opt.source,opt.text_recipe,
-            reserved_prompts=study.final_prompts if study else (),
+            exposure=study.exposure if study else None, reserved_prompts=study.final_prompts if study else (),
             development_prompts=study.development_prompts if study else ())
         params = read_json(opt.dataset) if opt.dataset is not None else supplied
         if not isinstance(params,dict) or params.keys()!=roots.keys():
@@ -419,6 +419,8 @@ def _fit(opt, reader, program, torch, env, store):
                         reader, momentum=opt.momentum, velocity=velocity,adamw=adamw,report_gradients=audit,
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
                         lr_scales=rates)
+        if study and study.exposure.active:
+            study.exposure.observe(indices.tolist())
         if flush:
             step += 1
             if study and step in study.updates:

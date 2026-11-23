@@ -12,13 +12,7 @@ conversations original for lookup_stock {
     group definition tags [direct] wording definition direct
         prompt "What does SKU mean?" expect " answer stock keeping unit"
 }
-conversations expanded for lookup_stock {
-    group digits tags [digits] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3")] results range(0,9)
-        prompt "Stock {arg.sku}?" expect " answer {result}"
-    group missing tags [missing] wording stock args [("ZZ")] errors [unknown_sku]
-        prompt "Stock {arg.sku}?" expect " answer unknown"
-    group definition tags [direct] wording definition direct
-        prompt "What does SKU mean?" expect " answer stock keeping unit"
+conversations expanded for lookup_stock extends original {
     group quantities tags [multi] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3")] results [10,11,12,13,14,15,16,18,20,23,34,41]
         prompt "Stock {arg.sku}?" expect " answer {result}"
     group phrases tags [variation] wording count args [("A1"),("B2"),("C4"),("D3")] results [0,3,8,10,12,23,34]
@@ -108,4 +102,9 @@ study candidate_study for candidate {
     reserve final result [19,42]
     reserve development wording [units]
     reserve final wording [availability]
+}
+
+experiment inventory_ab {
+    baseline baseline_study candidate candidate_study
+    test acceptance updates 804
 }

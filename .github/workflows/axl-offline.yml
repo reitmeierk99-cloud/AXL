@@ -17,3 +17,27 @@ jobs:
       - name: Test without external network
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" axl-verify sh -ec 'cp -a /src /tmp/checkout && cd /tmp/checkout && git config --global --add safe.directory /tmp/checkout && python verification/offline.py'
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t axl-verify -f verification/Dockerfile .
+      - name: Compare archived endpoints and train both arms offline
+        run: |
+          mkdir -p results
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/results:/results" axl-verify sh -ec '
+            p=examples/inventory-spec/capabilities/project.axl
+            e=examples/inventory-spec/capabilities/evidence
+            python -BS -m axl experiment "$p" --case inventory_ab --reports "$e/baseline/endpoint.json" "$e/candidate/endpoint.json" >/results/archived.json
+            python -m axl experiment "$p" --case inventory_ab --out /results/run >/results/fresh.json
+            python -m axl experiment "$p" --case inventory_ab --models /results/run/baseline/last.model.json /results/run/candidate/last.model.json >/results/reloaded.json
+            python verification/check_experiment.py /results'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-experiment
+          path: |
+            results/*.json
+            results/run/*/study.json
