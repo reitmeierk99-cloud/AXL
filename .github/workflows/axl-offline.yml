@@ -35,7 +35,9 @@ jobs:
             python -BS -m axl experiment "$p" --case inventory_ab --reports "$e/baseline/endpoint.json" "$e/candidate/endpoint.json" >/results/archived.json
             python -m axl experiment "$p" --case inventory_ab --out /results/run >/results/fresh.json
             python -m axl experiment "$p" --case inventory_ab --models /results/run/baseline/last.model.json /results/run/candidate/last.model.json >/results/reloaded.json
-            python verification/check_experiment.py /results && chmod -R a+rX /results'
+            python verification/check_experiment.py /results
+            python benchmarks/paired_inventory/full_budget.py /results
+            chmod -R a+rX /results'
       - uses: actions/upload-artifact@v4
         with:
           name: paired-experiment

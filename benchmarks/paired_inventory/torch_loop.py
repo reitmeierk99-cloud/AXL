@@ -35,3 +35,23 @@ def make_step(p):
                     raise ValueError("Nonfinite optimizer state")
             return before.item(),objective(p,*batch).item()
     return step
+
+
+def train_inventory(weights, tokens, targets, mask, updates=804):
+    """Train the fixed inventory recipe on prepared inputs and initial weights."""
+    step = make_step(weights)
+    count = 0
+    examples = 0
+    scored_tokens = 0
+    for epoch in range(13):
+        generator = torch.Generator().manual_seed(17 + epoch)
+        order = torch.randperm(len(tokens), generator=generator)
+        for rows in order.split(2):
+            batch = (tokens[rows], targets[rows], mask[rows])
+            step(batch)
+            count += 1
+            examples += len(rows)
+            scored_tokens += int(batch[2].sum().item())
+            if count == updates:
+                return {"examples": examples, "scored_tokens": scored_tokens}
+    raise ValueError("Update budget exceeds 13 epochs")
