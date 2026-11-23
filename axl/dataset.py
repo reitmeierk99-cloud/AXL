@@ -145,7 +145,10 @@ def read_dataset(opt, fn, roots, torch, starting=None):
     supplied = starting if starting is not None else getattr(opt,"initializers",None)
     if getattr(opt,"text_recipe",None) is not None:
         from .corpus import read_corpora
-        raw_train,raw_valid,paths = read_corpora(opt.source,opt.text_recipe)
+        study = getattr(opt,"checkpoint_study",None)
+        raw_train,raw_valid,paths = read_corpora(opt.source,opt.text_recipe,
+            reserved_prompts=study.final_prompts if study else (),
+            development_prompts=study.development_prompts if study else ())
         params = read_json(opt.dataset) if opt.dataset is not None else supplied
         if not isinstance(params,dict) or params.keys()!=roots.keys():
             raise Fault("E-DATASET","Supply exactly the model parameter records in the initialization file.","bind")
@@ -327,6 +330,9 @@ def _fit(opt, reader, program, torch, env, store):
     from .recipe import group_rates
     rates = group_rates(controls,opt.trainable) if controls else {}
     schedule = Schedule.resolve(count,opt,controls)
+    study = getattr(opt,"checkpoint_study",None)
+    if study and study.updates[-1] > schedule.total:
+        raise Fault("E-STUDY","Requested checkpoint exceeds the recipe update budget.",actual=study.updates[-1],expected=schedule.total)
     batches = schedule.batches
     clip = getattr(controls,"clip_norm",None)
     every = getattr(controls,"eval_every",1)
@@ -358,8 +364,8 @@ def _fit(opt, reader, program, torch, env, store):
             restore_tensors(state.get("gradient_sums"),pending.sums,torch)
     stop = schedule.total if opt.max_steps is None else min(schedule.total,step+opt.max_steps)
     batch_stop = opt.epochs*batches if max_batches is None else min(seen+max_batches,opt.epochs*batches)
-    def checkpoint():
-        save(opt.checkpoint,"axl-fit-1",dict(signature=signature,step=step,next=cursor(seen),microbatches=seen,
+    def checkpoint(path=None):
+        save(path or opt.checkpoint,"axl-fit-1",dict(signature=signature,step=step,next=cursor(seen),microbatches=seen,
              parameters={n:encode_tensor(v) for n,v in params.items()},
              velocity={n:encode_tensor(v) for n,v in velocity.items()},
              **({"moments":adamw.snapshot()} if adamw else {}),
@@ -415,6 +421,12 @@ def _fit(opt, reader, program, torch, env, store):
                         lr_scales=rates)
         if flush:
             step += 1
+            if study and step in study.updates:
+                path = study.checkpoint_path(step)
+                export_model(path,reader,fn,data.args,env,step,text_spec=spec,lineage=lineage,
+                             inherited_text=parent.get("text_contract") if parent else None)
+                if study.evaluate_step(step,path):
+                    checkpoint(study.folder/"selected.axlc")
             if observer:
                 return observer.finish(observed,step,result)
             if audit:

@@ -70,6 +70,10 @@ Python 3.12.14 and PyTorch 2.7.1+cpu ran six updates at f64 on the four training
 
 A separate clean checkout used the same graph, with Width set to 24 and an exact 12,408-parameter budget. It trained and reloaded at step six, with final validation loss 5.35729. The static contract tests also checked the inclusive budget boundary, frozen parameters, a dead operation, invalid tool signatures, an unresolved tool, an initialization mismatch, and planning without site-packages or corpus files. The independent-author trial and held-out inventory behavior remain open.
 
+## Training objectives and checkpoint selection
+
+The [checkpoint study](../examples/inventory-spec/tool-training/README.md) implements structured tool turns, assistant-token masks, separate argument and answer metrics, scheduled development tests and final evaluation of the earliest qualifying saved artifact. On the B4 development set both matched objectives first qualified at observed update 268. Each selected model passed all 20 C3/D4 single-digit regression cases. The example includes separate probes for two-digit quantities, rewording and error handling.
+
 ## Native inventory behavior tests
 
 The next draft implements typed local tool dispatch, replay and source-authored coverage tables. Step 804 passed all 20 held-out single-digit combinations. The quantity-12 row failed at the answer, the reworded prompt failed at tool selection, and the unknown-SKU row failed at the argument. See the [reproduction guide and executable example](../examples/inventory-spec/TOOL_TESTS.md).

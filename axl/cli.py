@@ -61,6 +61,10 @@ def options(argv):
     starter = actions.add_parser("init",help="Create an editable numeric or text project")
     starter.add_argument("directory",type=Path)
     starter.add_argument("--template",choices=("numeric","text"),default="numeric")
+    study = actions.add_parser("study",help="Evaluate declared updates in one continuous training run")
+    study.add_argument("source",type=Path)
+    study.add_argument("--case",required=True)
+    study.add_argument("--out",type=Path,required=True)
     bench = actions.add_parser("benchmark",help="compare a declared local model against a framework reference")
     bench.add_argument("source",type=Path)
     bench.add_argument("--case")
@@ -480,7 +484,7 @@ def compiled_command(opt,reader,program,revision=None):
             return dict(status="checked",execution=dict(requested_device=reader.requested_device,device="cpu",precision=reader.precision),functions=len(program),models=list(reader.models),recipes=list(reader.recipes),
                         workflows=list(reader.workflows),tests=len(reader.tests))
         return {"status":"checked","entries":list(program),"tests":list(reader.tests),"generations":list(reader.generations),
-                "benchmarks":list(reader.benchmarks),"deployments":reader.deployments,"stacks":{
+                **({"studies":reader.studies} if reader.studies else {}),"benchmarks":list(reader.benchmarks),"deployments":reader.deployments,"stacks":{
                     f"{owner}.{prefix}":{k:t.name for k,t in reader.models[owner].fields if k in fields}
                     for (owner,prefix),fields in reader.stacks.items()},
                 "text_specs":list(reader.text_specs),"evaluations":list(reader.evaluations),"weight_imports":list(reader.weight_imports),
@@ -497,7 +501,7 @@ def compiled_command(opt,reader,program,revision=None):
             return dict(run,source_matches_run=reader.source_digest()==run["source_digest"])
         from .inspection import inspect
         return dict(revision=revision, **inspect(opt, reader, program))
-    if opt.action not in ("build","generate","evaluate","compare","import-weights","export-weights","merge","workflow") and opt.entry not in program:
+    if opt.action not in ("study","build","generate","evaluate","compare","import-weights","export-weights","merge","workflow") and opt.entry not in program:
         raise Fault("E-ENTRY", f"Unknown entry point {opt.entry}.","bind",expected=list(program))
     if opt.action in ("train","fit"):
         from .recipe import selection
@@ -532,6 +536,9 @@ def compiled_command(opt,reader,program,revision=None):
     if opt.action == "verify":
         from .verification import verify
         return verify(opt, reader, program, torch, env)
+    if opt.action == "study":
+        from .checkpoint_study import run_study
+        return run_study(opt,reader,program,torch,env)
     if opt.action == "build":
         from .recipe import build
         return build(opt, reader, program, torch, env)
@@ -628,7 +635,7 @@ def main(argv=None):
             print(render(result))
         else:
             print(json.dumps(result,allow_nan=False))
-        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate") and not result.get("passed",True) else 0
+        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate","study") and not result.get("passed",True) else 0
     except Fault as exc:
         data = exc.data
     except (OSError,ValueError,OverflowError,RuntimeError,RecursionError) as exc:

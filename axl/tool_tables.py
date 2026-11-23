@@ -122,7 +122,21 @@ def score(complete, fixture, signatures, group, args, outcome):
         chosen = call is None and run["failure"] not in ("incomplete_call","trailing_call_data")
         args_ok = None
         stage = "unexpected_call" if not chosen else "answer" if not exact(run["first"],expected) else None
-    return dict(expected_call=tool if outcome else None,expected_args=params if outcome else None,
+    answer_reply = run["first"]
+    if outcome:
+        from .tool_objective import call_text
+        supplied = prompt + call_text(tool,args) + " " + kind + " " + wire(val)
+        if run["reply"] and run["reply"]["prompt"] == supplied:
+            answer_reply = run["reply"]
+        else:
+            try:
+                answer_reply = complete(supplied)
+            except Fault as exc:
+                answer_reply = None
+                run["supplied_answer_diagnostic"] = exc.data
+    return dict(answer_given_result_ok=exact(answer_reply,expected),
+                supplied_reply=answer_reply if outcome and answer_reply is not run["reply"] else None,
+                expected_call=tool if outcome else None,expected_args=params if outcome else None,
                 expected_outcome=outcome,expected_answer=expected,tool_choice_ok=chosen,arguments_ok=args_ok,
                 passed=stage is None,failed_stage=stage,transcript=run)
 
@@ -148,7 +162,8 @@ def assess(case, reader, program, model, torch, env, selected_row=None):
                 try:
                     row = score(complete,fixture,reader.tool_contracts,group,args,outcome)
                 except Fault as exc:
-                    row = dict(passed=False,failed_stage="generation",diagnostic=exc.data)
+                    row = dict(passed=False,failed_stage="generation",expected_call=fixture.tool if outcome else None,
+                               arguments_ok=False,answer_given_result_ok=False,diagnostic=exc.data)
                 rows.append(dict(row=row_id,tags=group["tags"],**row))
                 for tag in group["tags"]:
                     coverage[tag]["total"] += 1
@@ -161,6 +176,10 @@ def assess(case, reader, program, model, torch, env, selected_row=None):
         counts = groups.setdefault(name,dict(total=0,passed=0))
         counts["total"] += 1
         counts["passed"] += int(row["passed"])
-    return dict(groups=groups,model_digest=meta["model_digest"],model_step=meta["model_step"],fixture=case.fixture,
+    call_rows = [r for r in rows if r["expected_call"] is not None]
+    metrics = {name: dict(correct=sum(bool(r[key]) for r in population),total=len(population))
+               for name,key,population in (("arguments","arguments_ok",call_rows),
+                                           ("answer","answer_given_result_ok",rows),("end_to_end","passed",rows))}
+    return dict(metrics=metrics,groups=groups,model_digest=meta["model_digest"],model_step=meta["model_step"],fixture=case.fixture,
                 coverage=dict(coverage), rows=rows, passed=all(row["passed"] for row in rows),
                 passed_rows=sum(row["passed"] for row in rows),total_rows=len(rows))

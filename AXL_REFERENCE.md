@@ -6,6 +6,8 @@ AXL is an AI-primary, human-auditable model language. An author writes the model
 
 This draft extends generation with typed local `fixture` declarations and generation tests with `table` groups. Use `generate --fixture` to dispatch one round trip, `generate --replay` to verify a receipt, and `test --case ... --row ...` to reproduce a single quality assertion. The [grammar, complete example and measured coverage](examples/inventory-spec/TOOL_TESTS.md) include tool errors and direct answers.
 
+The training field `objective tool_turns(TOOL)` prepares an assistant-target mask from typed JSONL conversations. A `study NAME for RECIPE` declares optimizer update numbers, a development table, inclusive metric thresholds and a reserved final table. Run it with `axl study SOURCE --case NAME --out DIRECTORY`. See the [supported rows, metric definitions and matched training runs](examples/inventory-spec/tool-training/README.md).
+
 ## Choose an execution path
 
 | Task | Backend and boundary | Runnable example or entry point | Acceptance test |

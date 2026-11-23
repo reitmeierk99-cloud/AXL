@@ -50,6 +50,7 @@ class Training:
     groups: tuple = ()
     portable_text: object = None
     fields: dict | None = None
+    objective: tuple | None = None
 
 
 def parameter_types(fn):
@@ -110,6 +111,8 @@ def validate(recipe, functions):
     if fn is None or fn.result not in (None, ()):
         raise Fault("E-RECIPE", "loss must name a preceding scalar or rank-zero function.")
     validate_batch_types(fn, model_roots(fn))
+    if recipe.objective and (not recipe.corpus or recipe.tokenizer!="utf8_bytes" or recipe.fields):
+        raise Fault("E-OBJECTIVE","Tool conversations require a UTF-8 byte corpus with structured JSONL rows.")
     if recipe.fields is not None:
         expected = {"document"} if recipe.corpus else {"id"} | (fn.params.keys()-model_roots(fn).keys())
         if set(recipe.fields)!=expected:
@@ -151,7 +154,8 @@ def build(opt, reader, program, torch, env):
         raise Fault("E-USAGE","Use --adapter-out for an adapter recipe and --model-out for full weights.")
     model = (opt.adapter_out or Path(f"{name}.adapter.json")) if recipe.adapter else (opt.model_out or Path(f"{name}.model.json"))
     observer = getattr(opt,"probe_observer",None)
-    if observer:
+    study = getattr(opt,"checkpoint_study",None)
+    if observer or study:
         model = None
     from .authoring import resolved_initializers
     path = recipe.dataset or recipe.parameters
@@ -169,7 +173,7 @@ def build(opt, reader, program, torch, env):
                              metric=recipe.metric,controls=recipe,max_batches=getattr(opt,"max_batches",None),
                              stream_text=getattr(opt,"stream_text",False),
                              capture_history=False,trace_updates=getattr(opt,"trace_updates",False),
-                             audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer)
+                             audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer,checkpoint_study=study)
     if recipe.from_weights:
         from tempfile import TemporaryDirectory
         from .weight_import import import_weights
@@ -189,7 +193,7 @@ def build(opt, reader, program, torch, env):
             result = fit(config,reader,program,torch,env)
     else:
         result = fit(config, reader, program, torch, env)
-    if observer:
+    if observer or study:
         return result
     result.pop("steps")
     key = "adapter" if recipe.adapter else "model"

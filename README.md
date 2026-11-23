@@ -8,6 +8,8 @@ AXL is an AI-primary, human-auditable language for defining, building, training 
 
 For a tool-using model, the [inventory example and replay guide](examples/inventory-spec/TOOL_TESTS.md) show how to bind local stock values, inspect a model-generated call and score a table of expected answers in AXL.
 
+The [tool-conversation training project](examples/inventory-spec/tool-training/README.md) shows how to score assistant tokens, schedule development tests and keep the earliest qualifying checkpoint for a separate final test.
+
 ## Run one model
 
 From the root, using Python 3.12 on Windows:

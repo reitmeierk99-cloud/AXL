@@ -65,6 +65,7 @@ class Reader:
         self.recipe_offsets = {}
         self.precision_offset = 0
         self.recipes = {}
+        self.studies = {}
         self.tool_contracts = {}
         self.tool_fixtures = {}
         self.model_specs = {}
@@ -533,7 +534,15 @@ class Reader:
             if key in fields:
                 raise Fault("E-RECIPE", f"Duplicate training field {key}.")
             token = self.token
-            if key=="fields":
+            if key=="objective":
+                self.take("tool_turns")
+                self.take("(")
+                tool = self.name()
+                self.take(")")
+                if tool not in self.tool_contracts:
+                    raise Fault("E-OBJECTIVE","Declare the objective tool first.",actual=tool)
+                fields[key] = (tool,self.tool_contracts[tool])
+            elif key=="fields":
                 from .testing import string
                 mapping = {}
                 self.take("{")
@@ -775,6 +784,9 @@ class Reader:
                 elif self.accept("merge"):
                     from .merge import parse_merge
                     parse_merge(self)
+                elif self.accept("study"):
+                    from .checkpoint_study import parse_study
+                    parse_study(self)
                 elif self.accept("suite"):
                     from .publication import parse_suite
                     parse_suite(self)

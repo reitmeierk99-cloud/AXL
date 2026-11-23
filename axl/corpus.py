@@ -51,7 +51,8 @@ def windows(lines,context,spec=None):
             pad = [spec.pad if spec else PAD]*(context-length)
             columns["tokens"].append(tokens[:-1]+pad)
             columns["targets"].append(tokens[1:]+pad)
-            columns["mask"].append([1]*length+[0]*len(pad))
+            mask = line.target_mask[offset:offset+length] if hasattr(line,"target_mask") else [1]*length
+            columns["mask"].append(mask+[0]*len(pad))
             ids.append(f"{number}:{offset}:{key}")
     return dict(ids=ids,inputs=columns)
 
@@ -93,6 +94,9 @@ def parse_mix(reader):
 
 def read_documents(source,recipe,*,origins=None):
     def texts(path):
+        if getattr(recipe,"objective",None):
+            from .tool_objective import read_turns
+            return read_turns(path,recipe)
         mapping = getattr(recipe,"fields",None)
         if not mapping:
             return documents(path)
@@ -129,9 +133,26 @@ def read_documents(source,recipe,*,origins=None):
     return train,valid,paths
 
 
-def read_corpora(source,recipe):
+def read_corpora(source,recipe,*,preview_roles=None,reserved_prompts=(),development_prompts=()):
     origins = []
     train,valid,paths = read_documents(source,recipe,origins=origins)
+    for label,lines in (("train",train),("validation",valid)):
+        reserved = set(reserved_prompts)
+        if label == "train":
+            reserved.update(development_prompts)
+        if reserved:
+            prefixes = tuple(sorted(reserved))
+            for i,line in enumerate(lines,1):
+                if hasattr(line,"user"):
+                    matched = line.user if line.user in reserved else None
+                else:
+                    # Raw documents encode the prompt as a prefix without a role boundary.
+                    matched = next((p for p in prefixes if line.startswith(p)),None)
+                if matched is not None:
+                    raise Fault("E-SPLIT","A reserved evaluation prompt appears in this split.",
+                                split=label,line=i,actual=matched)
+        if getattr(recipe,"objective",None) and preview_roles is not None:
+            preview_roles[label] = [list(line.roles)+[("eos",1)] for line in lines]
     spec = getattr(recipe,"portable_text",None)
     split = windows(train,recipe.context,spec)
     if recipe.mix:
@@ -148,13 +169,18 @@ def preview(opt,reader):
     if name not in recipes or opt.limit<=0:
         raise Fault("E-USAGE","Choose a text recipe and a positive preview limit.","cli",expected=list(recipes))
     recipe = recipes[name]
-    train,valid,_ = read_corpora(opt.source,recipe)
+    roles = {}
+    train,valid,_ = read_corpora(opt.source,recipe,preview_roles=roles)
     split = train if opt.split=="train" else valid
     rows = []
     for i,key in enumerate(split["ids"][:opt.limit]):
         line,offset,_,*origin = key.split(":")
         rows.append(dict(line=int(line),**{("token_offset" if recipe.portable_text else "byte_offset"):int(offset)},
                          **{k:values[i] for k,values in split["inputs"].items()}))
+        if recipe.objective:
+            rows[-1]["scored_targets"] = sum(rows[-1]["mask"])
+            rows[-1]["roles"] = [dict(role=r,targets=n,scored=r in ("call","answer","eos"))
+                                 for r,n in roles[opt.split][int(line)-1]]
         if origin:
             rows[-1].update(component=origin[0],source_line=int(origin[1]))
     return dict(recipe=name,split=opt.split,context=recipe.context,tokenizer=recipe.tokenizer,
@@ -176,6 +202,10 @@ def render(report):
         origin = f" ({row['component']} line {row['source_line']})" if "component" in row else ""
         unit = "byte_offset" if "byte_offset" in row else "token_offset"
         lines.append(f"Line {row['line']}{origin}, {unit.replace('_',' ')} {row[unit]} | " + ", ".join(pairs))
+        if "roles" in row:
+            lines.append("  " + ", ".join(f"{part['role']} {part['targets']} ({'scored' if part['scored'] else 'context'})"
+                                          for part in row["roles"]))
         if 0 in row["mask"]:
-            lines.append(f"  {row['mask'].count(0)} padded positions excluded")
+            excluded = "context or padded positions" if "scored_targets" in row else "padded positions"
+            lines.append(f"  {row['mask'].count(0)} {excluded} excluded")
     return "\n".join(lines)
