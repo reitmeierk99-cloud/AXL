@@ -4,7 +4,16 @@
 
 ## Reproduce from a checkout
 
-From the repository root, use Python 3.12.14 with PyTorch 2.7.1+cpu. On Windows, `& .\.venv\Scripts\python.exe` also works in place of `python`. Choose two new output directory names.
+Run the paired experiment with Python 3.12.14 and PyTorch 2.7.1+cpu from the repository root. Choose a new output directory.
+
+```powershell
+$p = 'examples/inventory-spec/capabilities/project.axl'
+python -m axl experiment $p --case inventory_ab --out inventory-run
+```
+
+The command trains both arms through update 804. `inventory-run/comparison.json` lists the gained, lost and unchanged rows. Each arm’s `study.json` records its checkpoint scores and the number of examples and scored tokens it actually consumed from each group. The [training benchmark](BENCHMARK.md) compares the AXL implementation with direct PyTorch on these same recipes.
+
+To inspect data or run the two studies individually, use the commands below. On Windows, `& .\.venv\Scripts\python.exe` also works in place of `python`. Choose two new output directory names.
 
 ```powershell
 $p = 'examples/inventory-spec/capabilities/project.axl'
