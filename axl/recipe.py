@@ -98,6 +98,17 @@ def public_fields(recipe):
     return visible
 
 
+def inheritance_report(reader, name):
+    if name not in reader.recipe_parents:
+        return {}
+    parent = reader.recipe_parents[name]
+    base = public_fields(reader.recipes[parent])
+    resolved = public_fields(reader.recipes[name])
+    differences = {k: {"before": base[k], "after": resolved[k]}
+                   for k in sorted(resolved) if base[k] != resolved[k]}
+    return dict(extends=parent, differences=differences)
+
+
 def parameter_types(fn):
     def flatten(path, typ):
         if isinstance(typ, Record):

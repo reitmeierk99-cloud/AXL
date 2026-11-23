@@ -452,9 +452,13 @@ def compiled_command(opt,reader,program,revision=None):
             return report
         if opt.target:
             from .targets import target_plan
-            return target_plan(opt,reader)
-        from .training_controls import plan_recipe
-        return plan_recipe(opt,reader)
+            report = target_plan(opt,reader)
+        else:
+            from .training_controls import plan_recipe
+            report = plan_recipe(opt,reader)
+        from .recipe import inheritance_report
+        report.update(inheritance_report(reader, report["recipe"]))
+        return report
     if opt.action=="probe":
         from .targets import read_target,target_plan
         if read_target(opt.target)[0]=="stdlib-cpu":

@@ -34,6 +34,8 @@ class ExperimentAuthoring(unittest.TestCase):
         candidate = run("plan", self.source, "--recipe", "candidate")
         self.assertEqual(candidate["rows"], 351)
         self.assertEqual(candidate["differences"], {"corpus": {"before": "original", "after": "expanded"}})
+        target = run("plan", self.source, "--recipe", "candidate", "--target", "torch-cpu")
+        self.assertEqual(target["differences"], candidate["differences"])
         third = run("plan", self.source, "--recipe", "third")
         self.assertEqual(third["extends"], "candidate")
         self.assertEqual(third["differences"], {"lr": {"before": 0.001, "after": 0.002}})
