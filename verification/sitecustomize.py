@@ -13,5 +13,13 @@ def guard(event, args):
                                       stack=traceback.format_stack(limit=7))) + "\n")
         raise PermissionError("Network disabled for the AXL verification suite")
 
+_installed = False
+
+def install():
+    global _installed
+    if not _installed:
+        sys.addaudithook(guard)
+        _installed = True
+
 if os.getenv("AXL_NETWORK_LOG"):
-    sys.addaudithook(guard)
+    install()

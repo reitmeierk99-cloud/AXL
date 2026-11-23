@@ -23,8 +23,8 @@ with tempfile.TemporaryDirectory() as tmp:
     path.touch()
     os.environ["AXL_NETWORK_LOG"] = str(path)
     os.environ["PYTHONPATH"] = os.pathsep.join([str(ROOT / "verification"),str(ROOT)])
-    from sitecustomize import guard
-    # The script directory is on sys.path after interpreter startup. Install once here.
+    from sitecustomize import install
+    install()
     suite = unittest.defaultTestLoader.discover(str(ROOT/"tests"))
     result = unittest.TextTestRunner(verbosity=2,resultclass=Result).run(suite)
     attempts = [json.loads(line) for line in path.read_text().splitlines()]
