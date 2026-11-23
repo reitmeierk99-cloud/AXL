@@ -1,0 +1,111 @@
+module inventory.capabilities @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+
+conversations original for lookup_stock {
+    group digits tags [digits] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3")] results range(0,9)
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group missing tags [missing] wording stock args [("ZZ")] errors [unknown_sku]
+        prompt "Stock {arg.sku}?" expect " answer unknown"
+    group definition tags [direct] wording definition direct
+        prompt "What does SKU mean?" expect " answer stock keeping unit"
+}
+conversations expanded for lookup_stock {
+    group digits tags [digits] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3")] results range(0,9)
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group missing tags [missing] wording stock args [("ZZ")] errors [unknown_sku]
+        prompt "Stock {arg.sku}?" expect " answer unknown"
+    group definition tags [direct] wording definition direct
+        prompt "What does SKU mean?" expect " answer stock keeping unit"
+    group quantities tags [multi] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3")] results [10,11,12,13,14,15,16,18,20,23,34,41]
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group phrases tags [variation] wording count args [("A1"),("B2"),("C4"),("D3")] results [0,3,8,10,12,23,34]
+        prompt ["Count {arg.sku}?","How many {arg.sku}?"] expect " answer {result}"
+    group more_errors tags [missing] wording stock args [("X1"),("Y1"),("X2"),("Y2")] errors [unknown_sku]
+        prompt "Stock {arg.sku}?" expect " answer unknown"
+    group meanings tags [direct] wording definition direct
+        prompt ["What is a SKU?","Expand SKU.","Meaning of a SKU?"] expect " answer stock keeping unit"
+}
+conversations validation_rows for lookup_stock {
+    group digits tags [validation] wording stock args [("B4")] results [0,2,5,7,9]
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group meaning tags [validation] wording definition direct
+        prompt "Define SKU." expect " answer stock keeping unit"
+}
+
+training baseline {
+    corpus original validation validation_rows parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 13 seed 17
+}
+training candidate {
+    corpus expanded validation validation_rows parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 13 seed 17
+}
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+test development for generation reply {
+    table shelf {
+        group regression tags [single] wording stock args [("B4")] results [3,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group copying tags [multi] wording stock args [("B4")] results [17,38]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group rephrase tags [unfamiliar] wording units args [("B4")] results [3,8]
+            prompt "Units of {arg.sku}?" expect " answer {result}"
+        group errors tags [missing] wording stock args [("X3"),("X4")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+        group meaning tags [direct] wording definition direct
+            prompt ["SKU meaning?","Meaning of SKU?"] expect " answer stock keeping unit"
+    }
+}
+test acceptance for generation reply {
+    table shelf {
+        group regression tags [single] wording stock args [("C3"),("D4")] results range(0,9)
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group copying tags [multi] wording stock args [("C3"),("D4")] results [19,42]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group rephrase tags [unfamiliar] wording availability args [("C3"),("D4")] results [3,8]
+            prompt "Available {arg.sku}?" expect " answer {result}"
+        group errors tags [missing] wording stock args [("Y3"),("Y4")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+        group meaning tags [direct] wording definition direct
+            prompt ["SKU stands for?","Explain SKU."] expect " answer stock keeping unit"
+    }
+}
+
+study baseline_study for baseline {
+    updates [6,67,268,804]
+    development development
+    require group single end_to_end >= 1 cases 2
+    require group multi end_to_end >= 1 cases 2
+    require group unfamiliar end_to_end >= 1 cases 2
+    require group missing end_to_end >= 1 cases 2
+    require group direct end_to_end >= 1 cases 2
+    final acceptance
+    reserve development arg.sku ["B4","X3","X4"]
+    reserve final arg.sku ["C3","D4","Y3","Y4"]
+    reserve development result [17,38]
+    reserve final result [19,42]
+    reserve development wording [units]
+    reserve final wording [availability]
+}
+study candidate_study for candidate {
+    updates [6,67,268,804]
+    development development
+    require group single end_to_end >= 1 cases 2
+    require group multi end_to_end >= 1 cases 2
+    require group unfamiliar end_to_end >= 1 cases 2
+    require group missing end_to_end >= 1 cases 2
+    require group direct end_to_end >= 1 cases 2
+    final acceptance
+    reserve development arg.sku ["B4","X3","X4"]
+    reserve final arg.sku ["C3","D4","Y3","Y4"]
+    reserve development result [17,38]
+    reserve final result [19,42]
+    reserve development wording [units]
+    reserve final wording [availability]
+}

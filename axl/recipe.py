@@ -51,6 +51,7 @@ class Training:
     portable_text: object = None
     fields: dict | None = None
     objective: tuple | None = None
+    turn_tables: dict | None = None
 
 
 def parameter_types(fn):
@@ -111,6 +112,8 @@ def validate(recipe, functions):
     if fn is None or fn.result not in (None, ()):
         raise Fault("E-RECIPE", "loss must name a preceding scalar or rank-zero function.")
     validate_batch_types(fn, model_roots(fn))
+    if recipe.turn_tables and (not recipe.objective or any(t["tool"]!=recipe.objective[0] for t in recipe.turn_tables.values())):
+        raise Fault("E-OBJECTIVE","Use the declared corpus tool in the conversation objective.")
     if recipe.objective and (not recipe.corpus or recipe.tokenizer!="utf8_bytes" or recipe.fields):
         raise Fault("E-OBJECTIVE","Tool conversations require a UTF-8 byte corpus with structured JSONL rows.")
     if recipe.fields is not None:

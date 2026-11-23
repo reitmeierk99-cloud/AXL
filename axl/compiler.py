@@ -75,6 +75,7 @@ class Reader:
         self.behaviors = {}
         self.workflows = {}
         self.corpora = {}
+        self.conversations = {}
         self.generations = {}
         self.text_specs = {}
         self.initializers = {}
@@ -555,6 +556,9 @@ class Reader:
             elif key=="parameters" and self.accept("native"):
                 fields[key] = None
                 fields["use_native"] = True
+            elif key in ("corpus","validation") and token in self.conversations:
+                fields[key] = self.name()
+                fields.setdefault("turn_tables",{})[key] = self.conversations[token]
             elif key == "corpus" and not token.startswith('"'):
                 name_ref = self.name()
                 if name_ref not in self.corpora:
@@ -784,6 +788,9 @@ class Reader:
                 elif self.accept("merge"):
                     from .merge import parse_merge
                     parse_merge(self)
+                elif self.accept("conversations"):
+                    from .conversation_tables import parse_corpus
+                    parse_corpus(self)
                 elif self.accept("study"):
                     from .checkpoint_study import parse_study
                     parse_study(self)

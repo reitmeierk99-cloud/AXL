@@ -65,6 +65,7 @@ def options(argv):
     study.add_argument("source",type=Path)
     study.add_argument("--case",required=True)
     study.add_argument("--out",type=Path,required=True)
+    study.add_argument("--keep-last",action="store_true",help="Also retain the fixed-budget endpoint for independent comparisons")
     bench = actions.add_parser("benchmark",help="compare a declared local model against a framework reference")
     bench.add_argument("source",type=Path)
     bench.add_argument("--case")
@@ -488,7 +489,7 @@ def compiled_command(opt,reader,program,revision=None):
                     f"{owner}.{prefix}":{k:t.name for k,t in reader.models[owner].fields if k in fields}
                     for (owner,prefix),fields in reader.stacks.items()},
                 "text_specs":list(reader.text_specs),"evaluations":list(reader.evaluations),"weight_imports":list(reader.weight_imports),
-                "comparisons":list(reader.comparisons),"corpora":list(reader.corpora),"adapters":list(reader.adapters),
+                "comparisons":list(reader.comparisons),"corpora":list(reader.corpora),"conversations":list(reader.conversations),"adapters":list(reader.adapters),
                 "merges":list(reader.merges),"suites":list(reader.suites),"behaviors":list(reader.behaviors),
                 "workflows":list(reader.workflows),
                 "imports":[str(p) for p in reader.dependencies],

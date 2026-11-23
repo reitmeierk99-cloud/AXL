@@ -49,6 +49,29 @@ def parse_table(reader, name, generation, offset):
     if not fixture:
         raise Fault("E-TOOL-TABLE","Expected a declared fixture.",actual=fixture_name)
     sig = reader.tool_contracts[fixture.tool]
+    groups = parse_groups(reader,sig)
+    reader.take("}")
+    policy = reader.generations[generation]
+    reader.tests[name] = ToolTable(name,reader.functions[policy.entry],offset,generation,fixture_name,groups)
+    reader.active = None
+
+
+def result_values(reader, kind):
+    if not reader.accept("range"):
+        return items(reader,lambda: take_value(reader,kind))
+    if kind != "i64":
+        raise Fault("E-TOOL-TABLE","An inclusive range requires an i64 result.")
+    reader.take("(")
+    start = take_value(reader,kind)
+    reader.take(",")
+    end = take_value(reader,kind)
+    reader.take(")")
+    if not 1 <= end-start+1 <= 100000:
+        raise Fault("E-TOOL-TABLE","Use an ascending range of at most 100000 results.")
+    return list(range(start,end+1))
+
+
+def parse_groups(reader,sig):
     groups = []
     labels = set()
     reader.take("{")
@@ -61,6 +84,7 @@ def parse_table(reader, name, generation, offset):
         tags = names(reader)
         if not tags:
             raise Fault("E-TOOL-TABLE", "Give each group at least one coverage tag.")
+        family = reader.name() if reader.accept("wording") else None
         if reader.accept("direct"):
             keys, outcomes = [()], [None]
         else:
@@ -68,31 +92,34 @@ def parse_table(reader, name, generation, offset):
             keys = items(reader,lambda: arguments(reader,sig))
             if reader.accept("results"):
                 kind = "result"
-                values = items(reader,lambda: take_value(reader,sig["result"]))
+                values = result_values(reader,sig["result"])
             else:
                 reader.take("errors")
                 kind = "error"
                 values = items(reader,lambda: take_error(reader,sig))
             outcomes = [(kind,v) for v in values]
         reader.take("prompt")
-        prompt = string(reader)
+        variants = items(reader,lambda: string(reader)) if reader.token == "[" else [string(reader)]
         reader.take("expect")
         expected = string(reader)
-        if "\n" in prompt or "\n" in expected:
+        if any("\n" in s for s in [*variants,expected]):
             raise Fault("E-TOOL-TABLE","Use single-line prompts and expectations.")
         fields = {} if outcomes == [None] else {"arg."+k:"" for k in sig["arguments"]}
-        expand(prompt,fields)
+        for prompt in variants:
+            expand(prompt,fields)
         if outcomes != [None]:
             fields[outcomes[0][0]] = ""
         expand(expected,fields)
-        groups.append(dict(name=label,tags=tags,keys=keys,outcomes=outcomes,prompt=prompt,expect=expected))
+        for i,prompt in enumerate(variants,1):
+            group = dict(name=label if i==1 else f"{label}@{i}",tags=tags,keys=keys,outcomes=outcomes,
+                         prompt=prompt,expect=expected)
+            if family:
+                group["wording"] = family
+            groups.append(group)
     if not groups:
         raise Fault("E-TOOL-TABLE","Declare at least one group.")
     reader.take("}")
-    reader.take("}")
-    policy = reader.generations[generation]
-    reader.tests[name] = ToolTable(name,reader.functions[policy.entry],offset,generation,fixture_name,groups)
-    reader.active = None
+    return groups
 
 
 def exact(reply, expected):
@@ -176,10 +203,15 @@ def assess(case, reader, program, model, torch, env, selected_row=None):
         counts = groups.setdefault(name,dict(total=0,passed=0))
         counts["total"] += 1
         counts["passed"] += int(row["passed"])
-    call_rows = [r for r in rows if r["expected_call"] is not None]
-    metrics = {name: dict(correct=sum(bool(r[key]) for r in population),total=len(population))
-               for name,key,population in (("arguments","arguments_ok",call_rows),
-                                           ("answer","answer_given_result_ok",rows),("end_to_end","passed",rows))}
-    return dict(metrics=metrics,groups=groups,model_digest=meta["model_digest"],model_step=meta["model_step"],fixture=case.fixture,
+    by_tag = {tag: metric_counts([r for r in rows if tag in r["tags"]]) for tag in coverage}
+    metrics = metric_counts(rows)
+    return dict(capabilities=by_tag,metrics=metrics,groups=groups,model_digest=meta["model_digest"],model_step=meta["model_step"],fixture=case.fixture,
                 coverage=dict(coverage), rows=rows, passed=all(row["passed"] for row in rows),
                 passed_rows=sum(row["passed"] for row in rows),total_rows=len(rows))
+
+
+def metric_counts(rows):
+    call_rows = [r for r in rows if r["expected_call"] is not None]
+    return {name: dict(correct=sum(bool(r[key]) for r in population),total=len(population))
+               for name,key,population in (("arguments","arguments_ok",call_rows),
+                                           ("answer","answer_given_result_ok",rows),("end_to_end","passed",rows))}

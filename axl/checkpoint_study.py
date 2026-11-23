@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 
-from .cli import checkpoint_write
+from .cli import checkpoint_write, digest
 from .dataset import model_roots
 from .ir import Fault
 from .tool_tables import ToolTable, assess, expand, items
@@ -34,17 +34,32 @@ def parse_study(reader):
     reader.take("development")
     development = reader.name()
     thresholds = {}
+    gates = []
     while reader.accept("require"):
+        tag = reader.name() if reader.accept("group") else None
         metric = reader.name()
         reader.take(">=")
         cutoff = number(reader)
-        if metric not in ("arguments","answer","end_to_end") or metric in thresholds or not 0 <= cutoff <= 1:
+        if metric not in ("arguments","answer","end_to_end") or not 0 <= cutoff <= 1:
             raise Fault("E-STUDY","Use a distinct supported rate and a threshold from zero to one.")
-        thresholds[metric] = cutoff
-    if not thresholds:
+        if tag is None:
+            if metric in thresholds:
+                raise Fault("E-STUDY","Duplicate metric threshold.",actual=metric)
+            thresholds[metric] = cutoff
+        else:
+            reader.take("cases")
+            minimum = count_literal(reader)
+            if minimum<1 or any((g["tag"],g["metric"])==(tag,metric) for g in gates):
+                raise Fault("E-STUDY","Use a positive case minimum and unique group metric.")
+            gates.append(dict(tag=tag,metric=metric,rate=cutoff,cases=minimum))
+    if not thresholds and not gates:
         raise Fault("E-STUDY","Declare at least one development threshold.")
     reader.take("final")
     final = reader.name()
+    from .conversation_tables import parse_reservation, validate_splits, examples
+    rules = []
+    while reader.accept("reserve"):
+        rules.append(parse_reservation(reader,recipe))
     reader.take("}")
     for case_name in (development,final):
         case = reader.tests.get(case_name)
@@ -56,8 +71,28 @@ def parse_study(reader):
         raise Fault("E-STUDY","The arguments threshold requires development rows with expected calls.")
     if prompts(dev,reader) & prompts(reader.tests[final],reader):
         raise Fault("E-STUDY","Development and final tables must use separate prompts.")
+    for case in (dev,reader.tests[final]):
+        if gates:
+            tool = reader.tool_fixtures[case.fixture].tool
+            seen = set()
+            for g,row in examples(case.groups,tool,reader.tool_contracts[tool]):
+                # Equal prompt and outcome are the same intervention, even if the author changes the expected reply.
+                key = digest({k:v for k,v in row.items() if k!="answer"})
+                if key in seen:
+                    raise Fault("E-STUDY","Repeated intervention in a capability table.",actual=row)
+                seen.add(key)
+            labels = {tag for g in case.groups for tag in g["tags"]}
+            for gate in gates:
+                if gate["tag"] not in labels:
+                    raise Fault("E-STUDY","Each required group must appear in both evaluation tables.",actual=gate["tag"])
+    if rules:
+        validate_splits(reader,recipe,dev,reader.tests[final],rules)
     reader.studies[name] = dict(recipe=recipe_name,updates=updates,development=development,
                                 thresholds=thresholds,final=final)
+    if gates:
+        reader.studies[name]["groups"] = gates
+    if rules:
+        reader.studies[name]["reservations"] = rules
 
 
 class Study:
@@ -73,27 +108,43 @@ class Study:
         self.development_prompts = prompts(reader.tests[plan["development"]],reader)
         self.checks = []
         self.selected = None
+        self.keep_last = False
 
     def checkpoint_path(self, step):
         return self.folder / f"step-{step}.model.json"
 
     def evaluate(self, case_name, path, filename):
         report = assess(self.reader.tests[case_name],self.reader,self.program,path,self.torch,self.env)
+        gates = self.plan.get("groups",[])
+        verdicts = []
+        for gate in gates:
+            score = report["capabilities"][gate["tag"]][gate["metric"]]
+            enough = score["total"] >= gate["cases"]
+            meets_rate = bool(score["total"] and score["correct"]/score["total"] >= gate["rate"])
+            verdicts.append(dict(**gate,**score,passed=enough and meets_rate,
+                                 minimum_met=enough,rate_met=meets_rate))
+        global_pass = all(report["metrics"][k]["total"] and
+                          report["metrics"][k]["correct"]/report["metrics"][k]["total"] >= cutoff
+                          for k,cutoff in self.plan["thresholds"].items())
+        qualifies = global_pass and all(g["passed"] for g in verdicts)
+        if gates:
+            report.update(requirements=verdicts,qualifies=qualifies)
         checkpoint_write(self.folder/filename,report)
         return dict(step=report["model_step"], model_digest=report["model_digest"],
-                    metrics=report["metrics"], passed=report["passed"], report=filename)
+                    metrics=report["metrics"], passed=report["passed"], report=filename, qualifies=qualifies,
+                    **({"requirements":verdicts} if gates else {}))
 
     def evaluate_step(self, step, path):
         check = self.evaluate(self.plan["development"],path,f"development-{step}.json")
-        metrics = check["metrics"]
-        check["qualifies"] = all(metrics[k]["total"] and metrics[k]["correct"] / metrics[k]["total"] >= threshold
-                                 for k,threshold in self.plan["thresholds"].items())
         self.checks.append(check)
         if self.selected is None and check["qualifies"]:
             self.selected = step
             path.rename(self.folder/"selected.model.json")
             return True
-        path.unlink()
+        if self.keep_last and step==self.updates[-1]:
+            path.rename(self.folder/"last.model.json")
+        else:
+            path.unlink()
         return False
 
 
@@ -110,6 +161,7 @@ def run_study(opt, reader, program, torch, env):
         folder = Path(temp)/"run"
         folder.mkdir()
         study = Study(plan,folder,reader,program,torch,env)
+        study.keep_last = getattr(opt,"keep_last",False)
         opts = SimpleNamespace(source=opt.source,recipe=plan["recipe"],checkpoint_study=study,
                                model_out=None,adapter_out=None,checkpoint=None,resume=None,max_steps=study.updates[-1])
         training = build(opts,reader,program,torch,env)
@@ -121,6 +173,11 @@ def run_study(opt, reader, program, torch, env):
                       selected_step=study.selected,selected_model="selected.model.json" if final else None,
                       resume_checkpoint="selected.axlc" if final else None,final=final,
                       passed=bool(final and final["passed"]),environment=env)
+        if final and "groups" in plan:
+            # Apply the same declared acceptance criteria to the selected artifact.
+            report["passed"] = final["qualifies"]
+        if study.keep_last:
+            report["last_model"] = "selected.model.json" if study.selected==study.updates[-1] else "last.model.json"
         checkpoint_write(folder/"study.json",report)
         folder.rename(target)
     return report

@@ -8,6 +8,8 @@ This draft extends generation with typed local `fixture` declarations and genera
 
 The training field `objective tool_turns(TOOL)` prepares an assistant-target mask from typed JSONL conversations. A `study NAME for RECIPE` declares optimizer update numbers, a development table, inclusive metric thresholds and a reserved final table. Run it with `axl study SOURCE --case NAME --out DIRECTORY`. See the [supported rows, metric definitions and matched training runs](examples/inventory-spec/tool-training/README.md).
 
+A `conversations NAME for TOOL` declaration expands typed groups into training or validation data. Use inclusive integer result ranges, a list of prompt variants, and named wording families. A study can require a rate and minimum eligible count per coverage tag and reserve arguments, results or wording families by split. The [complete grammar examples, limits and experiment](examples/inventory-spec/capabilities/README.md) show both selection and fixed-budget comparison.
+
 ## Choose an execution path
 
 | Task | Backend and boundary | Runnable example or entry point | Acceptance test |
