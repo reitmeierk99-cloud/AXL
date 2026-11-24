@@ -40,3 +40,5 @@ python -m verification.definition_trace definitions-17.model.json > definitions-
 ```
 
 For the next controlled trial, keep the same four definition prompts and their presentation counts, add a fixed set of stock lookups, and compare interleaving the two tasks with presenting them in blocks. Measure both definition retention and valid stock answers at matched update counts. This will test whether the ordering of the same examples affects what the mixed model retains.
+
+The [matched training-order experiment](../ordering) follows up with both task orders and both ordering seeds.

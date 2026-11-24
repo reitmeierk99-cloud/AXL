@@ -24,3 +24,5 @@ python -m verification.inventory_order results/order-trial
 ```
 
 For a single arm, add `--seed 17 --arm block-DL`. The eight-row `train.jsonl` beside the project is the source data. The runner expands it into a 192-row file for each arm. Building the small source project directly uses only the base rows.
+
+See the [completed results and SKU replay](RESULTS.md) for the paired comparisons and transcripts.
