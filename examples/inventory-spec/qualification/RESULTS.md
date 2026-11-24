@@ -30,3 +30,5 @@ With the corpus, sampler seeds, optimizer and model held fixed, the 3,216-update
 | Definition | 0/4 | 0/4 | 0/4 | 0/4 |
 
 The [longer-run transcripts](evidence/extended) show malformed answers even to “What does SKU mean?”, a question in the corpus. For the next experiment, train on a small set of definitions until the model can reproduce a known answer after reload. Compare the model's next-token prediction with the expected text supplied one token at a time, then compare that with free generation. This will identify the first divergence before we change the mix of definitions and tool calls.
+
+The [definition-only follow-up](../definitions/README.md) traces the first incorrect token and compares both seeds with their saved mixed-model endpoints.
