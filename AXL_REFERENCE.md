@@ -2,6 +2,14 @@
 
 AXL is an AI-primary, human-auditable model language. An author writes the model, loss, parameter selection, and training recipe in AXL. A reviewer can read the same source, inspect the typed graph, and check a real update. Python implements the current runtimes. The version in `module … @v0_2` identifies the source language. **0.41.0** identifies the implementation described here.
 
+## Tool-using text models
+
+This draft extends generation with typed local `fixture` declarations and generation tests with `table` groups. Use `generate --fixture` to dispatch one round trip, `generate --replay` to verify a receipt, and `test --case ... --row ...` to reproduce a single quality assertion. The [grammar, complete example and measured coverage](examples/inventory-spec/TOOL_TESTS.md) include tool errors and direct answers.
+
+The training field `objective tool_turns(TOOL)` prepares an assistant-target mask from typed JSONL conversations. A `study NAME for RECIPE` declares optimizer update numbers, a development table, inclusive metric thresholds and a reserved final table. Run it with `axl study SOURCE --case NAME --out DIRECTORY`. See the [supported rows, metric definitions and matched training runs](examples/inventory-spec/tool-training/README.md).
+
+A `conversations NAME for TOOL` declaration expands typed groups into training or validation data. Use inclusive integer result ranges, a list of prompt variants, and named wording families. A study can require a rate and minimum eligible count per coverage tag and reserve arguments, results or wording families by split. The [complete grammar examples, limits and experiment](examples/inventory-spec/capabilities/README.md) show both selection and fixed-budget comparison.
+
 ## Choose an execution path
 
 | Task | Backend and boundary | Runnable example or entry point | Acceptance test |
@@ -101,3 +109,7 @@ Run `python benchmarks/text_stream.py` for the fresh-process Windows/Linux peak-
 Write one numeric test with data and expected outputs. Pass the exported weights at run time with `axl test SOURCE --case NAME --model FILE --target TARGET`. A supplied model takes precedence over the case's default model. With `axl verify SOURCE --recipe RECIPE --case NAME --backends torch-cpu stdlib-cpu` the same test runs on both full and both resumed exports. See [the thermostat program](examples/thermostat/model.axl).
 
 Use `axl plan SOURCE --target stdlib-cpu` to get all static target blockers with source locations. Input files are checked during execution. Use `axl profile SOURCE --target stdlib-cpu --steps 5 --repeats 3` to compare forward and reverse gradient modes in separate CPU processes. Its JSON includes each sample, median build time per update and peak process memory.
+
+## Inherited recipes, phase profiles and sampler seeds
+
+Use `training CHILD extends PARENT { ... }` to override fields of a preceding recipe. `axl plan SOURCE --recipe CHILD` shows the effective differences and schedule. Use `study NAME for RECIPE uses PREVIOUS_STUDY` to apply the same evaluation rules to another recipe. `axl profile SOURCE --recipe CHILD --breakdown --steps N` measures a bounded CPU training run. `--study NAME --breakdown` measures a complete study. `axl experiment SOURCE --case NAME --seeds 17 29 --out DIRECTORY` trains a matched pair for each sampler seed. See the [inventory commands and report fields](examples/inventory-spec/capabilities/README.md#inherit-profile-and-repeat-an-experiment).

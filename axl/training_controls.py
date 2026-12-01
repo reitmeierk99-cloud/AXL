@@ -63,6 +63,10 @@ def plan_recipe(opt,reader):
         from .text_stream import window_store
         with window_store(opt.source,recipe) as (train,_,_):
             rows = train.rows
+    elif recipe.objective:
+        from .corpus import read_corpora
+        train, _, _ = read_corpora(opt.source, recipe)
+        rows = len(train["ids"])
     elif recipe.corpus is not None:
         from .corpus import read_documents, encode
         train,_,_ = read_documents(opt.source,recipe)

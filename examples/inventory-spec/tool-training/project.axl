@@ -1,0 +1,34 @@
+module inventory.conversations @v0_2
+import "model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+training inventory_fit {
+    corpus "train.jsonl" validation "validation.jsonl" parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 13 seed 17
+}
+generation reply for InventoryLM.forward {
+    text stock_bytes strategy greedy max_new_tokens 24
+}
+fixture shelf for lookup_stock { missing unknown_sku }
+test b4_development for generation reply {
+    table shelf {
+        group varied tags [development] args [("B4")] results [3,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}
+test unseen_stock for generation reply {
+    table shelf {
+        group varied tags [held_out] args [("C3"),("D4")] results [0,1,2,3,4,5,6,7,8,9]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}
+study inventory_checkpoints for inventory_fit {
+    updates [6,67,268,804]
+    development b4_development
+    require arguments >= 1
+    require answer >= 1
+    require end_to_end >= 1
+    final unseen_stock
+}

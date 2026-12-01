@@ -1,0 +1,17 @@
+module inventory.release_test @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+
+test combinations for generation reply {
+    table shelf {
+        group familiar tags [control] wording stock args [("A1"),("B2")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group swapped tags [recombined] wording stock args [("A2"),("B1")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group novel_digit tags [new_digit] wording stock args [("A4"),("B4")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}

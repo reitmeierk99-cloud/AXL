@@ -62,15 +62,23 @@ class Reader:
         self.constants = {}
         self.dimension_rules = []
         self.targets = {}
+        self.recipe_fields = {}
+        self.recipe_parents = {}
         self.recipe_offsets = {}
         self.precision_offset = 0
         self.recipes = {}
+        self.studies = {}
+        self.experiments = {}
+        self.tool_contracts = {}
+        self.tool_fixtures = {}
+        self.model_specs = {}
         self.adapters = {}
         self.merges = {}
         self.suites = {}
         self.behaviors = {}
         self.workflows = {}
         self.corpora = {}
+        self.conversations = {}
         self.generations = {}
         self.text_specs = {}
         self.initializers = {}
@@ -521,6 +529,9 @@ class Reader:
         offsets = self.recipe_offsets[name] = {"declaration": self.tokens[self.i-1][1]}
         if name in self.recipes:
             raise Fault("E-NAME", f"Duplicate training declaration {name}.")
+        parent = self.name() if self.accept("extends") else None
+        if parent is not None and parent not in self.recipes:
+            raise Fault("E-RECIPE", "Extend a preceding training recipe.", actual=parent)
         self.take("{")
         fields = {}
         while self.token != "}":
@@ -530,7 +541,15 @@ class Reader:
             if key in fields:
                 raise Fault("E-RECIPE", f"Duplicate training field {key}.")
             token = self.token
-            if key=="fields":
+            if key=="objective":
+                self.take("tool_turns")
+                self.take("(")
+                tool = self.name()
+                self.take(")")
+                if tool not in self.tool_contracts:
+                    raise Fault("E-OBJECTIVE","Declare the objective tool first.",actual=tool)
+                fields[key] = (tool,self.tool_contracts[tool])
+            elif key=="fields":
                 from .testing import string
                 mapping = {}
                 self.take("{")
@@ -543,6 +562,9 @@ class Reader:
             elif key=="parameters" and self.accept("native"):
                 fields[key] = None
                 fields["use_native"] = True
+            elif key in ("corpus","validation") and token in self.conversations:
+                fields[key] = self.name()
+                fields.setdefault("turn_tables",{})[key] = self.conversations[token]
             elif key == "corpus" and not token.startswith('"'):
                 name_ref = self.name()
                 if name_ref not in self.corpora:
@@ -605,6 +627,13 @@ class Reader:
                 self.i += 1
             else:
                 raise Fault("E-RECIPE", f"Unknown training field {key}.")
+        if parent is not None:
+            from .recipe import inherit_fields
+            fields = inherit_fields(self.recipe_fields[parent], fields)
+            self.recipe_parents[name] = parent
+            self.recipe_offsets[name] = self.recipe_offsets[parent] | offsets
+        # Keep declared inputs before expanding text contracts, adapters and defaults.
+        self.recipe_fields[name] = fields.copy()
         if "text" in fields:
             spec = self.text_specs.get(fields["text"])
             if spec is None or {"context","tokenizer","documents","padding"} & fields.keys():
@@ -755,6 +784,15 @@ class Reader:
                     self.dimension_rules.append(dict(name=name,factors=factors,size=size))
                 elif self.accept("fn"):
                     self.function(self.name())
+                elif self.accept("tool"):
+                    from .model_spec import parse_tool
+                    parse_tool(self)
+                elif self.accept("fixture"):
+                    from .tool_execution import parse_fixture
+                    parse_fixture(self)
+                elif self.accept("spec"):
+                    from .model_spec import parse_spec
+                    parse_spec(self)
                 elif self.accept("training"):
                     self.training()
                 elif self.accept("adapter"):
@@ -763,6 +801,15 @@ class Reader:
                 elif self.accept("merge"):
                     from .merge import parse_merge
                     parse_merge(self)
+                elif self.accept("conversations"):
+                    from .conversation_tables import parse_corpus
+                    parse_corpus(self)
+                elif self.accept("experiment"):
+                    from .experiment import parse_experiment
+                    parse_experiment(self)
+                elif self.accept("study"):
+                    from .checkpoint_study import parse_study
+                    parse_study(self)
                 elif self.accept("suite"):
                     from .publication import parse_suite
                     parse_suite(self)

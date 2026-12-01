@@ -1,0 +1,85 @@
+module inventory.release_test @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+
+conversations contrasts for lookup_stock {
+    group digits tags [single] wording stock args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("B5"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3"),("D5")] results range(0,9)
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group pairs tags [multi] wording stock args [("A2"),("B3"),("C4"),("D5")] results [10,11,12,13,14,15,16,18,20,21,23,24,29,30,32,34,35,39,40,41,43,48,50,52,54,58,61,67,71,76,82,85,90,97]
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group rephrase tags [unfamiliar] wording count args [("A2"),("B3"),("C4"),("D5")] results [0,3,8,12,35]
+        prompt ["Count {arg.sku}?","How many {arg.sku}?","Count of {arg.sku}?","Stock for {arg.sku}?","Quantity of {arg.sku}?","Inventory for {arg.sku}?"] expect " answer {result}"
+    group zero tags [single] wording count args [("A1"),("A2"),("A3"),("A4"),("B1"),("B2"),("B3"),("B5"),("C1"),("C2"),("C4"),("D1"),("D2"),("D3"),("D5")] results [0,8]
+        prompt "Stock of {arg.sku}?" expect " answer {result}"
+    group errors tags [missing] wording stock args [("X1"),("X2"),("Y1"),("Y2"),("A2"),("B3"),("C4"),("D5")] errors [unknown_sku]
+        prompt "Stock {arg.sku}?" expect " answer unknown"
+    group varied_errors tags [missing] wording count args [("X1"),("X2"),("Y1"),("Y2"),("A2"),("B3"),("C4"),("D5")] errors [unknown_sku]
+        prompt ["Count {arg.sku}?","How many {arg.sku}?","Count of {arg.sku}?","Stock for {arg.sku}?","Quantity of {arg.sku}?","Inventory for {arg.sku}?","Stock of {arg.sku}?"] expect " answer unknown"
+    group definitions tags [direct] wording definition direct
+        prompt ["SKU definition?","Define a SKU.","Explain a SKU.","Explain the SKU acronym.","Define SKU for me.","Define SKU briefly.","Meaning of the SKU acronym?","Meaning of SKU acronym?","What does a SKU mean?","What does the SKU mean?","What does SKU stand for?","What does a SKU stand for?","SKU stands for what?","What is SKU?","What is a SKU?","What is the meaning of SKU?","What is meant by SKU?","Expand SKU.","Expand the term SKU.","Expand the acronym SKU.","Expand a SKU acronym.","What does SKU mean?","What does SKU mean here?","What does SKU mean in inventory?","What does SKU stand for in stock?","Tell me what SKU means.","Tell me about the term SKU.","Spell out SKU.","Spell out the acronym SKU.","How do you define SKU?","How is SKU defined?","How would you explain SKU?","What is the full form of SKU?","SKU full form?","Full form of SKU?","What is the expansion of SKU?","What is a SKU short for?","What is the abbreviation SKU?","What does the acronym SKU mean?","What is the term SKU?","What do you mean by SKU?","Explain what SKU means.","Explain SKU to me.","What is SKU in inventory?","Give the meaning of SKU.","Give a definition of SKU.","SKU means what?","A SKU means what?"] expect " answer stock keeping unit"
+}
+conversations validation_rows for lookup_stock {
+    group digits tags [validation] wording stock args [("B4")] results [2,5,7,9]
+        prompt "Stock {arg.sku}?" expect " answer {result}"
+    group meaning tags [validation] wording definition direct
+        prompt "Define SKU." expect " answer stock keeping unit"
+}
+
+training seed17 {
+    corpus contrasts validation validation_rows parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 13 seed 17
+}
+training seed29 extends seed17 {
+    seed 29
+}
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+test development for generation reply {
+    table shelf {
+        group regression tags [single] wording stock args [("B4")] results [0,3,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group copying tags [multi] wording stock args [("B4")] results [17,38]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group rephrase tags [unfamiliar] wording units args [("B4")] results [3,8]
+            prompt "Units of {arg.sku}?" expect " answer {result}"
+        group errors tags [missing] wording stock args [("X3"),("X4")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+        group meaning tags [direct] wording definition direct
+            prompt ["SKU meaning?","Meaning of SKU?"] expect " answer stock keeping unit"
+    }
+}
+test acceptance for generation reply {
+    table shelf {
+        group regression tags [single] wording stock args [("C3"),("D4")] results range(0,9)
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group copying tags [multi] wording stock args [("C3"),("D4")] results [19,42]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group rephrase tags [unfamiliar] wording availability args [("C3"),("D4")] results [3,8]
+            prompt "Available {arg.sku}?" expect " answer {result}"
+        group errors tags [missing] wording stock args [("Y3"),("Y4")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+        group meaning tags [direct] wording definition direct
+            prompt ["SKU stands for?","Explain SKU."] expect " answer stock keeping unit"
+    }
+}
+
+study qualify17 for seed17 {
+    updates [6,67,268,804]
+    development development
+    require group single end_to_end >= 1 cases 3
+    require group multi end_to_end >= 1 cases 2
+    require group unfamiliar end_to_end >= 1 cases 2
+    require group missing end_to_end >= 1 cases 2
+    require group direct end_to_end >= 1 cases 2
+    final acceptance
+    reserve development arg.sku ["B4","X3","X4"]
+    reserve final arg.sku ["C3","D4","Y3","Y4"]
+    reserve development result [17,38]
+    reserve final result [19,42]
+    reserve development wording [units]
+    reserve final wording [availability]
+}
+study qualify29 for seed29 uses qualify17

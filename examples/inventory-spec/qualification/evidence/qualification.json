@@ -1,0 +1,40 @@
+{
+  "source_digest": "8d773a0015a0ffb7152b04f14cd855dc42876b1c0a564f64ff506c97cc5f19ac",
+  "sealed_source_digest": "0fd120bb3b75fba69d394cc184f5217ca31383cddda242de9f79d2a15e9cf9e2",
+  "sealed_case_id": "ef5d4239208679a30d328c5f75da7c6e433fcdc883a594c22b0331a99c8b01c7",
+  "sealed_sha256": "58308b281e4eb0576a211f31af5017c04bc730f0b9ebd128ddd49cc040535993",
+  "seeds": {
+    "17": {
+      "selected_step": null,
+      "endpoint_development": {
+        "correct": 4,
+        "total": 11
+      },
+      "endpoint_model_digest": "05ec6303b4edc9ff0b89f1a15a9d1622b706f248b9fcda35aef33d02ef48093f",
+      "environment": {
+        "torch": "2.7.1+cpu",
+        "python": "3.12.14",
+        "device": "cpu",
+        "dtype": "f64"
+      },
+      "regression": null
+    },
+    "29": {
+      "selected_step": null,
+      "endpoint_development": {
+        "correct": 5,
+        "total": 11
+      },
+      "endpoint_model_digest": "83272070aa971610e5b99e88bc8bcc2e0476bf1c59227b9ba76eca9909c54371",
+      "environment": {
+        "torch": "2.7.1+cpu",
+        "python": "3.12.14",
+        "device": "cpu",
+        "dtype": "f64"
+      },
+      "regression": null
+    }
+  },
+  "status": "development_failed",
+  "sealed_opened": false
+}

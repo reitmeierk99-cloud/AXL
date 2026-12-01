@@ -2,6 +2,8 @@
 
 The [language reference](AXL_REFERENCE.md) tracks what an author can use in implementation 0.41.0. This page identifies open engineering work and the evidence that would close it.
 
+The [prompt-to-model design](design/Prompt_to_Model.md) defines the overall finish line and the next three milestones. Its first executable slice checks an inventory model specification before training.
+
 | Open work | Starting point | Evidence needed |
 |---|---|---|
 | Scale the text window store | The CPU text trainer supports disk-backed windows with a fixed page cache, deterministic shuffling and mid-epoch restart. | Reuse indexes between processes, measure disk and startup costs at corpus scale, and extend the supported evaluation reductions. |

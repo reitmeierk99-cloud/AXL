@@ -1,0 +1,72 @@
+module inventory.project @v0_2
+import "dimensions.axl"
+
+model InventoryLM {
+    params { default ones
+        embed:Tensor[Vocabulary,Width;f64] = xavier_uniform(1),
+        pos:Tensor[Context,Width;f64] = xavier_uniform(2),
+        q:Tensor[Width,Width;f64] = xavier_uniform(3), k:Tensor[Width,Width;f64] = xavier_uniform(4),
+        v:Tensor[Width,Width;f64] = xavier_uniform(5), out:Tensor[Width,Width;f64] = xavier_uniform(6),
+        up:Tensor[Width,Hidden;f64] = xavier_uniform(7), down:Tensor[Hidden,Width;f64] = xavier_uniform(8),
+        scale:Tensor[Width;f64], ff_scale:Tensor[Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        let n = rms_norm(x,p.scale,axis=Width,eps=1e-5)
+        let weights = causal_weights(split_heads(n @ p.q,Heads),split_heads(n @ p.k,Heads))
+        let context = merge_heads(batch_matmul(weights,split_heads(n @ p.v,Heads)))
+        let residual = x + (context @ p.out)
+        let ff = relu(rms_norm(residual,p.ff_scale,axis=Width,eps=1e-5) @ p.up) @ p.down
+        return (residual + ff) @ transpose(p.embed,[1,0])
+    }
+}
+
+fn loss[B:dim,T:dim](p:InventoryLM.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(InventoryLM.forward(p,tokens),targets,mask)
+}
+text stock_bytes { tokenizer utf8_bytes documents lines padding right context Context }
+
+training inventory_fit {
+    corpus "train.txt" validation "validation.txt" parameters native text stock_bytes
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 2 seed 17
+}
+generation inventory_reply for InventoryLM.forward {
+    text stock_bytes strategy greedy max_new_tokens 24
+}
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+
+spec stock_assistant for inventory_fit {
+    parameters 1000000 tolerance 25000
+    start native
+    requires_ops [embedding,causal_weights,rms_norm]
+    task "Answer inventory questions using the current stock for the requested SKU."
+    tools [lookup_stock]
+}
+
+fixture shelf_eight for lookup_stock {
+    ("C3") -> 8
+    missing unknown_sku
+}
+fixture shelf_three for lookup_stock {
+    ("C3") -> 3
+    missing unknown_sku
+}
+
+test inventory_digits for generation inventory_reply {
+    table shelf_eight {
+        group varied tags [held_out_sku,single_digit] args [("C3"),("D4")]
+            results [0,1,2,3,4,5,6,7,8,9]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}
+test inventory_limits for generation inventory_reply {
+    table shelf_eight {
+        group beyond_range tags [held_out_sku,two_digits] args [("C3")] results [12]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group reworded tags [held_out_sku,new_wording] args [("C3")] results [8]
+            prompt "How many units of {arg.sku}?" expect " answer {result}"
+        group missing_stock tags [known_error] args [("ZZ")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+    }
+}

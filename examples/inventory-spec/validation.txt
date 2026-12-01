@@ -1,0 +1,2 @@
+Stock C3? call lookup_stock(C3) result 6 answer 6
+Define SKU. answer stock keeping unit

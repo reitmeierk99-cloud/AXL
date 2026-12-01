@@ -46,6 +46,35 @@ def worker(source,name,dtype,model):
                 saved_step=report["model_step"],validation_digest=report["validation_digest"])
 
 
+def breakdown(opt, reader, program):
+    from types import SimpleNamespace
+    from .checkpoint_study import run_study
+    from .cli import environment, options
+    from .phase_profile import TrainingProfile
+    from .recipe import build
+    from .training_controls import choose_recipe
+    torch, env = environment()
+    meter = TrainingProfile()
+    with TemporaryDirectory() as temp:
+        if opt.study:
+            args = SimpleNamespace(case=opt.study, source=opt.source, out=Path(temp)/"study", keep_last=False)
+            with meter.recording():
+                receipt = run_study(args, reader, program, torch, env)
+            steps = receipt["trained_updates"]
+            name = receipt["plan"]["recipe"]
+        else:
+            name, recipe = choose_recipe(opt.recipe, reader)
+            output = "--adapter-out" if recipe.adapter else "--model-out"
+            args = options(["build", str(opt.source), "--recipe", name, output, str(Path(temp)/"trained.json")])
+            args.max_steps = opt.steps
+            with meter.recording():
+                receipt = build(args, reader, program, torch, env)
+            steps = receipt["step"]
+    return dict(format="axl-phase-profile-1", recipe=name, study=opt.study, updates=steps,
+                environment=env, seconds=sum(meter.seconds.values()), phase_seconds=meter.seconds,
+                weight_scans=meter.weight_scans, weight_reuses=meter.weight_reuses)
+
+
 def parameters(tree,path=()):
     if set(tree)=={"shape","data"}:
         yield path,tree

@@ -1,0 +1,8 @@
+{"user":"What does SKU mean?","answer":" answer stock keeping unit"}
+{"user":"SKU definition?","answer":" answer stock keeping unit"}
+{"user":"What is the meaning of SKU?","answer":" answer stock keeping unit"}
+{"user":"What does SKU stand for?","answer":" answer stock keeping unit"}
+{"user":"Stock A1?","call":{"lookup_stock":{"sku":"A1"}},"result":0,"answer":" answer 0"}
+{"user":"Stock A1?","call":{"lookup_stock":{"sku":"A1"}},"result":8,"answer":" answer 8"}
+{"user":"Stock B2?","call":{"lookup_stock":{"sku":"B2"}},"result":0,"answer":" answer 0"}
+{"user":"Stock B2?","call":{"lookup_stock":{"sku":"B2"}},"result":8,"answer":" answer 8"}

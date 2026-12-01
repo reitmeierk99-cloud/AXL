@@ -1,0 +1,30 @@
+module inventory.project @v0_2
+dim Width = 336
+dim Heads = 4
+dim Hidden = 2 * Width
+dim Vocabulary = 259
+dim Context = 80
+
+model InventoryLM {
+    params { default ones
+        embed:Tensor[Vocabulary,Width;f64] = xavier_uniform(1),
+        pos:Tensor[Context,Width;f64] = xavier_uniform(2),
+        q:Tensor[Width,Width;f64] = xavier_uniform(3), k:Tensor[Width,Width;f64] = xavier_uniform(4),
+        v:Tensor[Width,Width;f64] = xavier_uniform(5), out:Tensor[Width,Width;f64] = xavier_uniform(6),
+        up:Tensor[Width,Hidden;f64] = xavier_uniform(7), down:Tensor[Hidden,Width;f64] = xavier_uniform(8),
+        scale:Tensor[Width;f64], ff_scale:Tensor[Width;f64] }
+    forward[B:dim,T:dim](p:Self.params,tokens:Tensor[B,T;i64]) {
+        let x = add_positions(embedding(tokens,p.embed),p.pos)
+        let n = rms_norm(x,p.scale,axis=Width,eps=1e-5)
+        let weights = causal_weights(split_heads(n @ p.q,Heads),split_heads(n @ p.k,Heads))
+        let context = merge_heads(batch_matmul(weights,split_heads(n @ p.v,Heads)))
+        let residual = x + (context @ p.out)
+        let ff = relu(rms_norm(residual,p.ff_scale,axis=Width,eps=1e-5) @ p.up) @ p.down
+        return (residual + ff) @ transpose(p.embed,[1,0])
+    }
+}
+
+fn loss[B:dim,T:dim](p:InventoryLM.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(InventoryLM.forward(p,tokens),targets,mask)
+}
+text stock_bytes { tokenizer utf8_bytes documents lines padding right context Context }
