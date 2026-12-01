@@ -1,0 +1,595 @@
+# AXL syntax and audit log
+
+This file is the chronological record of every change to the AXL language, written so that a future AI model can read and write AXL correctly without having seen the conversation that produced the change. Append new entries at the top of **Entries**. Never edit an old entry; correct it with a new one.
+
+## How to write an entry
+
+Each entry records, in this order: the change in one line, the exact syntax, the semantics, pitfalls for an author, the files touched, and the verification status. Verification status uses exactly these labels:
+
+- **Verified** — executed on the named backend, with the command and observed result.
+- **UNVERIFIED** — written but never executed. State why and what would verify it (AGENTS.md rule 2).
+
+## Current expression grammar (updated by each entry)
+
+Valid as of the latest entry below. This is what an author may write inside a function body.
+
+| Form | Meaning | Notes |
+|---|---|---|
+| `-a` | `neg` | Unary, binds tighter than every infix operator: `-a * b` is `(-a) * b`. Keeps the operand's type. Needs a floating-point operand. |
+| `a + b` | `add` | Precedence 1, left-associative. Identical declared types, or a scalar / rank-zero tensor beside a tensor (scalar broadcast). |
+| `a - b` | `sub` | Precedence 1, left-associative. Same typing rule as `+`. |
+| `a * b` | `mul` | Precedence 2, left-associative. Elementwise. Same typing rule as `+`. |
+| `a / b` | `div` | Precedence 2, left-associative, same level as `*`. Same typing rule as `+`. A zero divisor is `E-NUMERIC`. |
+| `a @ b` | `matmul` | Precedence 3, left-associative. `[...,M,K] @ [K,N]`. |
+| `name(args)` | call | Any operator in the registry is callable by name, e.g. `sub(a, b)`, `div(a, b)`, `neg(a)`, `exp(x)`. |
+| `exp(x)`, `log(x)`, `tanh(x)` | elementwise | Same type out as in. `log` of a value that is not positive, and an `exp` that overflows, are `E-NUMERIC`. |
+| `mean(x)` | reduction | All elements to a rank-zero tensor, like `sum_all`. An empty tensor is `E-EMPTY`. |
+| `softmax(x, axis=A)` | axis operator | Normalizes along the named axis, which must occur exactly once in the operand's type. Same type out. |
+| `( e )` | grouping | |
+| number | literal | A literal is a **scalar** (`f64`). With `+`, `-`, `*`, `/` it may sit beside a tensor of rank one or more. |
+| `[ ... ]` | tensor literal | Rank at most 2. |
+
+Known gaps an author will hit: no broadcasting other than a scalar or rank-zero tensor beside a tensor, no per-axis `mean`, no `max`, `sqrt`, `pow`, `where`, `gelu` or `log_softmax`, no comparison operators, no `if` or loops, and no scalar broadcast, division, negation, `exp`, `tanh` or `softmax` inside incremental decoding.
+
+## Entries
+
+### 2026-11-26 — Benchmark of the `stdlib-cpu` backend against other implementations (no language change)
+
+**Change.** Added `benchmarks/llm_training/` (README, RESULTS, runner, five model files). No syntax, operator, backend or planner behaviour changed, so the grammar and capability tables above are unchanged. The only AXL source in it is `block_axl.py`, a one-block causal transformer using `embedding`, `@`, `causal_weights`, `batch_matmul`, `relu`, `+` and `masked_cross_entropy`, all already in the language; it trains with `--target stdlib-cpu`.
+
+**Measured (on one throttling laptop; losses checked equal before any timing; see `RESULTS.md` for protocol and limits).** One training step, 16x8x16x8 and 32x16x32x16: `stdlib-cpu` is about 10 to 12 times slower than hand-written plain Python and about 320 to 360 times slower than scalar C#. The same compiled graph run forward over plain floats costs 1.01 to 1.12 times the hand-written Python, so the cost is the per-number `Dual` object of the reference backend, not the typed graph. Counted work: a training step is 2.006 forward passes of multiplies.
+
+**Not measured, and labelled UNVERIFIED in the files.** `block_numpy.py`, `block_torch.py` and the `torch-cpu` AXL row have never been executed (no NumPy or PyTorch on the machine). No comparison with NumPy or PyTorch is claimed anywhere. The C# is scalar (no SIMD available), models are a few thousand parameters, no GPU.
+
+**For an AI reading this.** To fill the gap, run `python benchmarks/llm_training/run.py` where PyTorch and NumPy are installed; the runner drops any implementation whose loss differs from plain Python by more than 1e-9.
+
+### 2026-11-26 — UTF-8 byte text recipes run on `stdlib-cpu` (`recipe:corpus` removed for byte corpora)
+
+**Change.** A text `training` recipe that declares a `corpus` and uses the `utf8_bytes` tokenizer now plans and trains on `stdlib-cpu`. Before this entry `plan` reported `recipe:corpus` as an `E-CAPABILITY` blocker for every text recipe. **No syntax changed**, so the expression grammar above is unchanged. `--stream-text` on this backend is now refused (see below).
+
+**Syntax.** Exactly as before. For example `examples/starter-text/model.axl`: `text bytes { tokenizer utf8_bytes documents lines padding right context 8 }` and `training fit_data { corpus "train.jsonl" validation "validation.jsonl" fields { document "message" } parameters native text bytes loss loss trainable [p.table] lr 0.2 batch_size 2 epochs 4 seed 17 shuffle true }`.
+
+**Semantics.**
+- The corpus is read by the existing `axl/corpus.py`, which needs no PyTorch. Each document becomes `[BOS, bytes..., EOS]` (`BOS=256`, `EOS=257`, padding `258`), cut into windows of `context` tokens, right-padded, with next-token targets and a 0/1 mask. A byte of a multi-byte character is its own token, so `café` is five tokens, not four. A long document spans several windows.
+- Training and evaluation use the same loop, optimizers, shuffle, checkpoint format and resume rules as a numeric recipe, so SGD, momentum, AdamW, parameter groups and validation selection all apply. The loss is `masked_cross_entropy`, averaged over the active (unpadded) tokens of the whole batch.
+- An `interleave` corpus mix is read in round-robin order by each component's `take`: two components of `take 1` over `a1 a2 a3` and `b1 b2` give `a1 b1 a2 b2 a3`.
+- Starting weights come from the model's own initializers (`parameters native`). The checkpoint binds the corpus content, so a changed corpus cannot resume an old checkpoint (`E-CHECKPOINT`).
+- The planner's `recipe:corpus` blocker now means "a corpus this backend cannot read": it still fires for a subword (BPE) tokenizer, which is not ported.
+- **`--stream-text` is refused on `stdlib-cpu`.** Before this entry `plan`, `build` and `probe` accepted the flag with `--target stdlib-cpu` and **silently ignored it**, loading every window into memory, which breaks the bounded-memory property the flag asks for. They now report `recipe:stream_text` as an `E-CAPABILITY` blocker located at the `corpus` declaration, and write no model.
+
+**Pitfalls for an author.**
+- **Only four shipped recipes unlock, not all the text recipes.** `plan --target stdlib-cpu` passes for 17 of the 26 recipes in the shipped examples, up from 13. The four newly passing are `starter-text`, `orders`, `train_dispatch` and `shared_decoder`. Of the 12 shipped recipes that declare a corpus, 10 use bytes. The other six byte recipes are **blocked by something else, not by the corpus**: `docks` (three recipes) and `import_tiny` by `recipe:from_model`, and `tiny_lora` and `tiny_workflow` by `recipe:adapter` and `recipe:from_model`. The two `hybrid13` recipes still report `recipe:corpus` because they use a BPE `tokenizer.json`; they also need six unported hybrid operators and `recipe:from_weights`.
+- **A recipe that plans is not necessarily practical to run here.** One `orders` update took about 28 seconds (6 updates in 168 s; its recipe is 720 updates, so about five and a half hours, not run), and one `shared_decoder` update about 11 seconds (2 updates in 22 s). Neither was run to completion, so no claim is made that they reach their accuracy bars on this backend. They were started and checkpointed correctly.
+- **Bad files.** A missing corpus or validation file and a file that is not valid UTF-8 exit with code 1 and a structured `E-RUNTIME` through the real command line, with no traceback and no model written. Calling `command()` from Python raises the raw exception instead.
+- **The same text may not appear in both splits** (`E-SPLIT`), an empty corpus is `E-CORPUS`, and a mapped document that is not a string or is missing is `E-FIELD`. When writing a test corpus, note that `rack B` is in the starter validation file.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/portable_recipe.py` — a recipe with a `corpus` reads through `read_dataset` with `text_recipe` set, with no `axl-dataset-1` manifest; a numeric recipe is unchanged.
+- `axl/targets.py` — the `recipe:corpus` blocker applies only to a subword tokenizer; a new `recipe:stream_text` blocker for `--stream-text` on `stdlib-cpu`.
+- `tests/test_portable_corpus.py` — new, 21 tests (20 run, 1 skips without PyTorch).
+- `tests/test_portable_text_ops.py` — `test_the_starter_text_recipe_is_still_blocked_on_its_corpus_not_on_an_operator` asserted the old blocker, which this entry removes. It is now `test_the_starter_text_recipe_plans_on_stdlib_cpu_with_its_operators_as_requirements`.
+- `AXL_REFERENCE.md` — the text-recipe paragraph describes byte corpora and states the BPE and `--stream-text` limits.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| The windows equal an independent cut of the raw text | **Verified** | `tests.test_portable_corpus.Replay`, compared with `preview` for tokens, targets and mask. |
+| **The real shipped `starter-text` recipe trains to a table bit-identical to an independent replay.** The replay is written from the raw text with no AXL code: byte windows, masked loss over active tokens, the documented shuffle and the SGD update | **Verified** | All 67,081 values of the 259x259 table equal, maximum difference `0.0`. Per-epoch training loss `5.5257, 5.4946, 5.4634, 5.4323` and validation loss `5.5416, 5.5212, 5.5059, 5.4907`, matching to 12 decimals in the test. The untrained loss is `ln(259) = 5.5568`. |
+| A long document across several windows, and multi-byte UTF-8 text, train identically to the replay | **Verified** | `test_a_long_document_spans_several_windows_and_multibyte_text_is_cut_by_bytes`. |
+| An `interleave` mix trains identically to the replay of its round-robin order | **Verified** | `Interleaved`. |
+| Resuming after 1, 3, 5 and 7 updates is bit-identical to an uninterrupted run; a changed corpus is refused with `E-CHECKPOINT`; a recipe without momentum writes the plain `axl-stdlib-recipe-sgd-1` checkpoint | **Verified** | `CheckpointResume`, 3 tests. |
+| Overlapping splits, an empty corpus and a non-string or missing document field are refused with coded faults; a missing or non-UTF-8 file exits 1 with a structured error and no traceback | **Verified** | `Failures`, 5 tests. |
+| `--stream-text` is refused on `stdlib-cpu` for `plan`, `build` and `probe`, with a located blocker and no model written | **Verified** | `test_stream_text_is_refused_on_stdlib_cpu_instead_of_being_silently_ignored`. |
+| The four pure-corpus shipped recipes plan; the other byte recipes report their real blockers; the BPE recipes still report `recipe:corpus` | **Verified** | `Plan`, 5 tests; recipe counts from `plan` on all 26 recipes: 13 before, 17 after, 0 regressions. |
+| **The real `shared_decoder` recipe** (imports `order_model.axl`, repeats one shared block twice, parameter group on the embedding) runs updates and writes a correct checkpoint | **Verified** | 2 updates in about 22 s; plain-SGD checkpoint format with the three parameter records. Not run to completion. |
+| **The real `orders` recipe** (momentum 0.85, 19 trainable leaves) runs updates and writes a correct momentum checkpoint | **Verified** | 6 updates in 168 s; `axl-stdlib-recipe-momentum-1` with a velocity for all 19 leaves. **Not run to completion**, so its example bar of `held_out >= 0.88` was not measured. |
+| No existing program changed meaning, and no regression in the existing suite | **Verified** | All 43 examples compile to identical typed output; per-test outcomes of the existing tests are identical before and after (168 failing rows both times), except the one test updated above. |
+| `stdlib-cpu` and `torch-cpu` agree on a text recipe and its restart, including through `verify` | **UNVERIFIED** | `UnverifiedTorch` runs `verify --backends torch-cpu stdlib-cpu`. Never executed: PyTorch is not installed. |
+| A subword (BPE) tokenizer recipe runs on `stdlib-cpu` | **Not supported** | Still blocked by `recipe:corpus`; the tokenizer is not ported. |
+
+To close the UNVERIFIED row, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_corpus -v`, then append a new entry with the result.
+
+### 2026-11-26 — SGD momentum in `stdlib-cpu` recipes
+
+**Change.** A `training` recipe may now declare `momentum` and run on `stdlib-cpu`. Before this entry the planner reported `optimizer:momentum` as an `E-CAPABILITY` blocker. **No syntax changed**, so the expression grammar above is unchanged; `momentum` was already a valid recipe field.
+
+**Syntax.** Exactly as before, in a `training` block: `lr 0.065 momentum 0.6 batch_size 4 epochs 25`. `momentum` belongs to SGD, so combining it with `optimizer adamw` is still `E-OPTIMIZER`.
+
+**Semantics.**
+- The update is the one `torch-cpu` applies in `axl/runtime.py`: heavy-ball momentum **without dampening**. For each trainable leaf, `v = momentum * v + g`, then `w = w - lr * v`, with `v` starting at zero. `lr` is the recipe's rate after any parameter-group scale (`lr_scale`), applied to the step and not to the velocity.
+- `momentum 0` is plain SGD and takes the original code path, so its results are bit-identical to before.
+- The velocity is part of the training state. A checkpoint of a momentum recipe has the format name `axl-stdlib-recipe-momentum-1` and stores one velocity per trainable leaf under the key `velocity`, with the same `{shape, data}` layout the moments use. A resumed run restores it, so interrupting and resuming at any point gives weights bit-identical to an uninterrupted run.
+- The key is `velocity`, not `moments`, because that is where `torch-cpu` keeps it. `moments` stays AdamW's, and a momentum run records no optimizer state in its per-update audit trace, exactly as `torch-cpu` does, so that `verify` does not report a spurious "Missing optimizer state".
+- A momentum checkpoint cannot resume a plain SGD or AdamW recipe, nor a momentum recipe with a different `momentum` value. All are refused with `E-CHECKPOINT`.
+- A velocity that becomes infinite stops the run with `E-NUMERIC` ("Nonfinite momentum velocity"); a parameter that overflows does too, and no model is written.
+
+**Pitfalls for an author.**
+- **This unlocks fewer shipped recipes than momentum alone suggested.** `plan --target stdlib-cpu` passes for 13 of the 26 recipes in the shipped examples, up from 8. Twelve shipped recipes declare `momentum`, and five of them are the newly passing ones: `recall`, `order_recall`, `key_value`, `jobs` and `job_tests`. The other **seven momentum recipes are still blocked, by other things**: `orders` and `train_dispatch` by `recipe:corpus`; `tiny_lora` and `tiny_workflow` by `recipe:corpus`, `recipe:adapter` and `recipe:from_model`; and the three `docks` recipes (`dock_head`, `dock_full`, `dock_replay`) by `recipe:corpus` and `recipe:from_model`. Of the 13 recipes that remain blocked, the other six do not use momentum: `starter-text` and `shared_decoder` (`recipe:corpus`), `import_tiny` (`recipe:corpus`, `recipe:from_model`), `select_epoch` (`recipe:accumulate`), and the two `hybrid13` recipes (hybrid operators, adapters, `recipe:from_weights`).
+- **A recipe that plans is not necessarily practical to run here.** The pure-Python backend took 33 seconds for 12 updates of `order_recall` (1,152 rows, batch 96, about 2.7 s per update), so its 600-update recipe would take on the order of half an hour or more and was not run to completion. `recall` (32 rows) and `jobs` (11 rows) finish in about a second.
+- The `torch-cpu` and `stdlib-cpu` checkpoints are separate formats, as for AdamW. Use the same backend for `--resume`.
+- `accumulate`, `clip_norm`, `warmup`, `decay_to`, adapters and text corpora remain outside the portable recipe subset, each reported by its own `recipe:*` blocker.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/portable_momentum.py` — new: `PortableMomentum`, with the same `update`, `snapshot` and `restore` interface as `PortableAdamW`, plus two class attributes `key` and `in_audit_trace`.
+- `axl/portable_adamw.py` — adds the matching attributes `key = "moments"` and `in_audit_trace = True`. No behavior change.
+- `axl/portable_recipe.py` — builds `PortableMomentum` when an SGD recipe has `momentum`, gives it its own checkpoint format, and reads the checkpoint key and audit-trace behavior from the optimizer instead of hard-coding `moments`. `portable.run_inputs` is unchanged: it already accepted one stateful optimizer, under the keyword `adamw`, which now means "the stateful optimizer" for either class.
+- `axl/targets.py` — `optimizer:momentum` is no longer an `stdlib-cpu` blocker.
+- `axl/cli.py` — `capabilities` describes momentum and adds an `sgd_momentum` field. `recipe_optimizers` stays `["sgd","adamw"]`, which are the compiler's optimizer names.
+- `tests/test_portable_momentum.py` — new, 24 tests (23 run, 1 skips without PyTorch).
+- `tests/test_portable_recipes.py` — `test_plan_rejects_unsupported_controls` used `momentum` as its example of an unsupported control, which this entry makes false. It now covers the four controls still unsupported (`accumulate`, `clip_norm`, `warmup`, `decay_to`), each by its own blocker.
+- `AXL_REFERENCE.md` — the portable-recipe paragraph describes momentum and no longer lists it as outside the subset.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| A momentum recipe plans with no blockers; plain SGD still reports `optimizer:sgd`; momentum with AdamW is still `E-OPTIMIZER` | **Verified** | `tests.test_portable_momentum.Plan`, 4 tests. |
+| The build equals an independent heavy-ball replay exactly, for `momentum` 0.5, 0.9 and 0.25, with a partial last batch, with and without shuffling | **Verified** | `Replay`, 6 tests, compared with `assertEqual`, not a tolerance. The replay is written from the definition with the documented `splitmix64-fisher-yates-v1` shuffle. Example: `starter-numeric` with `momentum 0.5` gives `[2.0020898665309663, 2.989771973074181]` from both. |
+| Resuming after 1, 2, 5, 9 and 19 updates gives weights bit-identical to an uninterrupted run, and the checkpoint holds the velocity a replay predicts | **Verified** | `CheckpointResume`, 6 tests. |
+| Ten kinds of damaged velocity, a stale hash, a checkpoint of another optimizer, and a different `momentum` value are all refused, and no model is written | **Verified** | `CheckpointResume`; `E-CHECKPOINT`, and `E-ARTIFACT` for the stale hash. |
+| The tests would catch the bugs most likely in this feature | **Verified** | Mutation check, run by hand: a resume that discards the saved velocity fails 5 subtests, dampened momentum `v = m*v + (1-m)*g` fails 3, and a `1e-7` relative error in the step fails 3. The intact code passes. |
+| Parameter groups scale the step and not the velocity; a diverging run stops with `E-NUMERIC` and writes no model; selection, `probe` and `--audit-updates` work with momentum; the AdamW audit trace is unchanged | **Verified** | `Interactions`, 6 tests. |
+| **The real shipped `examples/jobs.axl`** (`lr 0.065`, `momentum 0.6`, batch 4, 25 epochs, 11 rows so a partial batch of 3) matches an independent replay, and interrupting after 31 updates and resuming matches too | **Verified** | Weights `[1.999999995769155, 3.0000000140501233]` from the full build, the resumed build and the replay, all equal. |
+| **The real shipped `examples/recall.axl`** recipe (`momentum 0.5`) trains to completion | **Verified** | `build --recipe recall --target stdlib-cpu`: 128 updates in about 1.2 s; training loss `1.0294 -> 0.0072`; training and validation accuracy `1.0` (from `0.84` and `0.625`), which meets the example's own `held_out_accuracy >= 0.95` bar. |
+| The real `order_recall` recipe starts, runs updates and writes a correct momentum checkpoint | **Verified** | 12 updates in 33 s; checkpoint format `axl-stdlib-recipe-momentum-1` with a velocity for all six trainable leaves. **Not run to completion** (see the pitfalls). |
+| The AdamW and plain-SGD paths are unchanged | **Verified** | The 14 independent checks (including the AdamW replay against `ADAMW_ACCEPTANCE.md`'s published numbers) and the per-test outcomes of `test_portable_adamw` and `test_portable_recipes` are identical to the baseline. |
+| No existing program changed meaning, and no regression in the existing suite | **Verified** | All 43 examples compile to identical typed output; per-test outcomes of the existing tests are identical before and after (168 failing rows both times), except the one test updated above. |
+| `stdlib-cpu` and `torch-cpu` agree on a momentum recipe and its restart, including through `verify` | **UNVERIFIED** | `tests.test_portable_momentum.UnverifiedTorch` runs `verify --backends torch-cpu stdlib-cpu`. Never executed: PyTorch is not installed. The key naming and the audit-trace layout were chosen from reading `axl/dataset.py` and `axl/recipe_verify.py`, not from running them together. |
+
+To close the UNVERIFIED row, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_momentum -v`, then append a new entry with the result.
+
+### 2026-11-26 — Sequence operators run on `stdlib-cpu`: `time_at`, `gather_time`, `cumsum`, `expand_kv_heads`, paired accuracy
+
+**Change.** Seven more operators that already worked on `torch-cpu` now also run on `stdlib-cpu`, with gradients where they have any: `time_at`, `gather_time`, `cumsum`, `cumsum_time`, `expand_kv_heads`, `paired_accuracy` and `paired_accuracy_by_id`. **No syntax changed**, so the expression grammar above is unchanged. Only the two hybrid models still need PyTorch for operators.
+
+**Syntax.** Exactly as before:
+- `time_at(x, i)` — `[B,T,F]` to `[B,F]`, the step at literal position `i`; a negative `i` counts from the end, so `time_at(x, -1)` is the last step. A position outside `-T..T-1` is `E-INDEX` at check time.
+- `gather_time(x, positions)` — `[B,T,F]` and an `i64` `[B]` to `[B,F]`, a different step per row. A position outside `0..T-1` is `E-INDEX` at run time; a negative position is rejected, not counted from the end.
+- `cumsum(x, axis=A)` and `cumsum_time(x)` — a running sum along the named axis.
+- `expand_kv_heads(x, H)` — `[B,Hkv,T,D]` to `[B,H,T,D]`, repeating each key/value head for the query heads that share it. `H` must be a positive multiple of `Hkv`, otherwise `E-HEADS`.
+- `paired_accuracy(logits, labels, pair_ids)` — the fraction of pairs in which both members are classified correctly. Every pair ID must occur exactly twice (`E-PAIR`). With two arguments it pairs consecutive rows and needs an even row count. The three-argument form reaches the backend as `paired_accuracy_by_id`.
+
+**Semantics.**
+- Forward values come from the existing independent reference interpreter. The new work is the reverse-mode rules in `axl/portable_reverse.py` and the registration in `axl/portable.py`.
+- `time_at` and `gather_time` send the gradient to exactly the step they read; every other step receives exactly zero.
+- `cumsum`: `y_i = y_(i-1) + x_i` along the axis, so `x_j` receives the sum of the incoming gradient at every position `i >= j`, a reversed running sum. For `loss = sum(cumsum(x) * w)` with `w = [1,10,100,1000]` the gradient is `[1111,1110,1100,1000]`.
+- `expand_kv_heads`: each key/value head receives the **sum** of the gradients of the query heads that share it.
+- `paired_accuracy` and `paired_accuracy_by_id` are metrics with no gradient. They join `accuracy`, `masked_accuracy` and `argmax_class` in the set the reverse pass skips, so they may sit inside a loss function without disturbing it.
+
+**Pitfalls for an author.**
+- **The example's own native tests mostly cannot run on `stdlib-cpu`, for reasons unrelated to these operators.** `recall.axl` and `order_recall.axl` declare tests that bind to a saved model trained on `torch-cpu`; `stdlib-cpu` correctly refuses to load it with `E-MODEL` ("Source, runtime or parameter roots differ from the saved model"). Tests that assert on `grad(...)` or on `time_at(result, i)` fail with `E-CAPABILITY` because the portable test runner accepts only `assert result == literal` or `result ~= literal`. The expected values in those tests were checked directly instead (see the table).
+- **Recipes remain a separate boundary from operators.** `recall.axl`, `order_recall.axl` and `key_value.axl` all declare `momentum`, which `stdlib-cpu` does not support (`optimizer:momentum`). Train them with `train` on a fixed batch.
+- **`gather_time` does not accept a negative position**, while `time_at` does. Use `time_at` for "the last step" with a literal index.
+- Operators still unsupported on `stdlib-cpu`, across all 43 shipped examples, are exactly: `causal_conv1d`, `delta_decay`, `gated_delta`, `one_plus`, `rope`, `slice_last`. They are used only by `hybrid13/hybrid.axl` and `qwen35-text/text.axl`.
+- Incremental decoding is unchanged: this work touched only the `stdlib-cpu` backend.
+
+**Files touched.** (Working copy first; merged to the repository after verification.) Both source edits are purely additive.
+- `axl/portable.py` — seven names added to the stdlib operator set.
+- `axl/portable_reverse.py` — reverse-mode rules for `time_at`, `gather_time`, `cumsum`, `cumsum_time` and `expand_kv_heads`; the two paired-accuracy operators join the skipped metrics.
+- `tests/test_portable_sequence_ops.py` — new, 36 tests (35 run, 1 skips without PyTorch).
+- `tests/test_portable_ports.py` — one "still rejected" test changed from `cumsum` (now ported) to `one_plus`, because it asserted the opposite of this change.
+- `AXL_REFERENCE.md` — operator list updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Capability layer accepts all seven, and the three-argument `paired_accuracy` compiles to `paired_accuracy_by_id` | **Verified** | `tests.test_portable_sequence_ops.Capability`, 4 tests. |
+| `stdlib-cpu` values match hand calculation: `time_at` with positive, negative and from-the-start indices; per-row `gather_time`; `cumsum` over each of the three axes of a rank-three tensor; head expansion; pair counting with interleaved IDs | **Verified** | `Values`, 13 tests. |
+| Reverse-mode gradients match an independent central difference and the independent forward mode | **Verified** | `Gradients`, 10 tests, to 6 or 7 places, including `cumsum` over every axis, unread time steps getting exactly zero, and head expansion summing shared heads. |
+| A decoder with grouped-query attention, `expand_kv_heads` and `time_at` has correct gradients for all five weight matrices | **Verified** | `test_a_decoder_with_grouped_query_attention_has_correct_gradients`. |
+| **The real shipped `examples/key_value.axl`** (two decoder blocks, width 24, positions, `gather_time`) trains with a strictly falling loss, and its own `score` and `pairs` metrics reach `1.0` | **Verified** | `ShippedExamples`, learning rate `0.02`, 12 steps: loss `2.9377 -> 0.1036` before the last update and `0.0936` after it; `next_token` returns `[5,1,8,7]`, exactly the labels. |
+| The same model's gradients match a central difference | **Verified** | Largest entry of each of 6 leaves, relative error under `1e-6`. |
+| **The real shipped `examples/shared_decoder.axl`** (imports `order_model.axl`, one block repeated twice, one shared kv head expanded to two query heads, output head tied to the embedding) has correct gradients for every leaf | **Verified** | Worst relative error `4.17e-09` over all 10 leaves, including the embedding that is used twice. A direct check of the same run; `ShippedExamples` asserts every leaf has a nonzero gradient and the loss falls. |
+| The real shipped `examples/recall.axl` (embedding, `cumsum`, `time_at`) trains | **Verified** | Loss `2.2138 -> 0.6113` over 6 steps. |
+| `recall.axl` asserts `grad(weights) == [[1,1],[3,3],[0,0]]` for repeated embedding IDs, and `order_recall.axl` asserts exact causal-mask values | **Verified** | Both reproduced exactly on `stdlib-cpu` by running the example's own source: the repeated-ID gradient in both gradient modes, and the mask rows `[1,0,0]`, `[0.5,0.5,0]` and `[1/3,1/3,1/3]` with maximum error `0.0`. |
+| The examples' own native tests are refused on `stdlib-cpu` for stated reasons, not because of an operator | **Verified** | `E-MODEL` for the torch-trained `recall.model.json`, `E-CAPABILITY` for `grad(...)` assertions. Asserted in `test_the_examples_own_native_tests_are_refused_...`. |
+| More shipped examples pass the `stdlib-cpu` capability check | **Verified** | Using each tree's own `supported()`: 36 of 43 before, 40 of 43 after, 0 regressions. Newly supported: `key_value`, `order_recall`, `recall`, `shared_decoder`. The other 3 are the two hybrid models and `qwen35-tokenizer/text.axl`, which does not compile on this machine (a missing optional dependency, the same fault as before). |
+| No existing program changed meaning, and no regression in the existing suite | **Verified** | All 43 examples compile to identical typed output; per-test outcomes of the existing tests are identical before and after (168 failing rows both times). |
+| `stdlib-cpu` and `torch-cpu` agree on these operators' values and gradients | **UNVERIFIED** | `UnverifiedTorch` (1 test) compares them. Never executed: PyTorch is not installed. |
+
+To close the UNVERIFIED row, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_sequence_ops -v`, then append a new entry with the result.
+
+### 2026-11-26 — Verification pass on `stdlib-cpu` (no language change)
+
+**Change.** None to the language or the runtime. This entry records what was checked against independent code, what was found, and what could not be measured. One new test file, `tests/test_portable_independent_checks.py`, keeps the checks true.
+
+**Syntax.** Unchanged.
+
+**What was checked, each against code written without reference to AXL's implementation.**
+- **SGD and the shuffle.** `examples/starter-numeric` trained with `build` gives weights `[2.091635570369082, 2.645097335347027]`. A plain-Python replay of the documented `splitmix64-fisher-yates-v1` shuffle, batching and mean-squared-error update gives the same two numbers with a difference of exactly `0.0`, and `predict` reproduces them.
+- **AdamW.** `examples/jobs_adamw.axl` runs 240 updates. Textbook AdamW (bias-corrected moments, decoupled decay) reproduces every number published in `ADAMW_ACCEPTANCE.md`: first-update loss `21.75` to `20.334000001546972`, gradient `[-10.5, -7.5]`, second moments `[0.11025, 0.05625]`, final weights `[1.99995470139154, 3.0000228987052373]` against `[1.9999547013915402, 3.0000228987052373]` (agreement to about `1e-16`).
+- **Checkpoint and resume.** Interrupting that AdamW run after 1, 2, 7, 100 and 239 updates and resuming gives final weights bit-identical to the uninterrupted run every time. A checkpoint with a stale hash is refused with `E-ARTIFACT`. A checkpoint altered and re-hashed consistently is refused by a second layer: `E-CHECKPOINT` for a bad step, signature, moment, cursor or missing field, and `E-INPUT` for bad weights. No model is written from any damaged checkpoint.
+- **Numeric edges.** `sigmoid`, `silu`, `tanh` and `exp` agree with Python's `math` library to `1e-12` relative at inputs from `-745` to `745`. `1/5e-324`, `1e10/1e-300` and `1e308*10` are `E-NUMERIC`, never `inf`. `softmax([1e308,-1e308])` is `[1,0]` and `cross_entropy` on logits `[800,-800]` is exactly `1600`. Negating `0.0` gives `-0.0`. The gradient of `rms_norm` at an all-zero row is `1000` per element, which is the true slope `1/sqrt(eps)` for `eps=1e-6`, confirmed by a central difference.
+- **Work done.** Counted, not timed: `[N,N]@[N,N]` performs exactly `N^3` multiplies and `N^3 + N^2` adds (the extra `N^2` is `sum_all`'s accumulator). A `train` step performs exactly twice the forward arithmetic, because it evaluates the forward pass again after the update to report `after`. The reverse pass adds no dual-number arithmetic. The reverse pass itself costs about `0.02` to `0.06` seconds for `N` from 48 to 72, small beside the forward pass.
+- **Real models.** The shipped `order_model.axl` (two blocks, width 24, 259-token vocabulary) has gradients matching a central difference to `1.03e-08` across 6 leaves. The whole-model gradient pass takes about `0.35` seconds.
+- **The failing rows in the existing suite.** The suite records 173 failure, error and subtest-failure events, which are 166 distinct failing tests (the "168 failing rows" used elsewhere in this log counts rows slightly differently and is stable at 168 in every before-and-after comparison). Of the 166 tests, 143 name the missing PyTorch in their final error line. The other 23 were each checked: 21 raise the PyTorch fault inside the test process, and the last two (`test_terminated_writer_recovers_last_committed_update` and `test_both_blocks_update_and_resume_same_next_batch`) spawn a subprocess that exits with `E-BACKEND: PyTorch could not be loaded`, confirmed by running their exact commands. So the statement that every one fails only because PyTorch is absent is verified per test, not assumed.
+- **Hostile input.** 32 malformed programs and inputs (empty file, unbalanced parentheses, unknown names, ragged tensors, `NaN` and `Infinity` in JSON, 200-deep parentheses, a 500-term expression, CRLF and tab whitespace, wrong language tag) all fail with a coded fault, and the parse and name faults carry a source line and column. Deep nesting and long chains run correctly.
+
+**Findings, none of them a defect that needed a code change.**
+- **Errors about the input file are not located, by design.** `E-INPUT`, `E-SHAPE` and `E-ENTRY` describe the inputs file and the command line, so they have no source position.
+- **File problems become a generic `E-RUNTIME`.** Through the real command line, a source file that is not valid UTF-8 (Latin-1, or UTF-16 as many Windows tools save it), an input file that is not valid JSON (trailing comma, truncated, empty), a missing file, and a checkpoint holding `inf` or `nan` all exit with code `1`, print a structured `{"code": "E-RUNTIME", "phase": "host", ...}` and no traceback, and write no output. The message is Python's own wording. A more specific code such as `E-JSON` or `E-ENCODING` with the file name would help an AI author act on it, but that changes the diagnostic contract and no test or document asks for it, so it was left alone and is listed here as a suggestion. Calling `command()` from Python, as the test suite does, raises the raw exception instead; only `main()` converts it.
+- **A UTF-8 byte-order mark is accepted** in both the source and the input JSON. A non-ASCII identifier is rejected with `E-NAME`; non-ASCII text in comments is fine.
+
+**Pitfalls for an author.**
+- **Timing on the authoring machine is unreliable.** An AXL-free busy loop runs at a steady `0.122` s for 24 rounds and then becomes about five times slower and stays slow, even after 20 seconds of rest. A measured "cliff" in matmul training time (`0.34` s at `N=48`, `2.76` s at `N=64`) was this throttling and not a property of AXL: the per-phase timings, taken while the machine was still fast, scale smoothly. No claim in this log depends on a wall-clock measurement, and the new tests count work instead. Real timing should be taken on the machine with PyTorch.
+- `profile` and `plan` need a declared training recipe, so they cannot be pointed at a file that has none.
+
+**Files touched.**
+- `tests/test_portable_independent_checks.py` — new, 14 tests, all passing.
+- `AXL_CHANGELOG.md` — this entry.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| SGD, the documented shuffle, batching, MSE gradient and `predict` reproduce an independent replay exactly | **Verified** | `SGDReplay`, 3 tests; weights equal with `assertEqual`, not a tolerance. |
+| `jobs_adamw.axl` matches textbook AdamW and every number published in `ADAMW_ACCEPTANCE.md` | **Verified** | `AdamWReplay`, 1 test. |
+| Resuming at five different points reproduces the uninterrupted weights bit for bit | **Verified** | `CheckpointResume.test_resuming_at_any_point_is_bit_identical_to_an_uninterrupted_run`. |
+| A damaged checkpoint is refused with a coded fault and writes no model, with a stale hash and with a consistent one | **Verified** | `CheckpointResume`, 2 tests covering 18 different damages. |
+| Elementwise operators, overflow, huge logits, signed zero and the degenerate `rms_norm` gradient behave correctly at the limits of f64 | **Verified** | `NumericEdges`, 5 tests. |
+| Matmul and the training step do exactly the minimum arithmetic | **Verified** | `WorkCounts`, 2 tests, counting `Dual.__add__` and `Dual.__mul__` calls. |
+| No existing program changed meaning, and no regression in the existing suite | **Verified** | All 43 examples compile to identical typed output; per-test outcomes of the existing tests are identical before and after (168 failing rows both times). |
+| Every one of the 168 failing rows fails only because PyTorch is absent | **Verified** | Checked per test, as above. |
+| `torch-cpu` agrees with any of the above | **UNVERIFIED** | PyTorch is not installed. |
+| Wall-clock speed, and how it compares with PyTorch | **UNVERIFIED** | Not measurable here: the machine throttles. Take it on the PyTorch machine. |
+
+### 2026-11-25 — Attention runs on `stdlib-cpu`: `batch_matmul`, `causal_weights`, `add_positions`, `masked_accuracy`
+
+**Change.** Four more operators that already worked on `torch-cpu` now also run on `stdlib-cpu`, with gradients where they have any. Together with the earlier ports, the shipped decoder language models now train on `stdlib-cpu` with no PyTorch. **No syntax changed**, so the expression grammar above is unchanged.
+
+**Syntax.** Exactly as before:
+- `batch_matmul(a, b)` — `[..,R,K]` by `[..,K,C]` over matching leading axes (rank 3 or 4).
+- `causal_weights(q, k)` — `[B,T,D]` or `[B,H,T,D]` to `[..,T,T]`: row `t` is `softmax(q_t . k_s / sqrt D)` over the keys `s <= t`, and exactly `0` for `s > t`.
+- `add_positions(x, table)` — `x` is `[B,T,D]`, `table` is `[Capacity,D]` with `Capacity >= T`; adds table row `t` at time `t`. A longer sequence is `E-POSITION`.
+- `masked_accuracy(logits, targets, mask)` — the fraction of active tokens whose argmax equals the target. A metric: it has no gradient.
+
+**Semantics.**
+- Forward values come from the existing independent reference interpreter. The new work is the reverse-mode rules in `axl/portable_reverse.py` and the registration in `axl/portable.py`.
+- `causal_weights`: the gradient flows through the softmax over the eligible prefix only. The first query attends to itself alone, so its row is the constant `1` and contributes zero gradient to `q` and `k`. A single-token sequence gives zero gradient to both.
+- `add_positions`: the input passes straight through, and table row `t` receives the sum over the batch of the gradient at time `t`. Table rows beyond `T` receive exactly zero.
+- `batch_matmul`: independent matrix products, one per leading index.
+- `masked_accuracy` is skipped by the reverse pass like `accuracy` and `argmax_class`, so it may appear in a loss function without disturbing the gradient.
+- **Limits of the `stdlib-cpu` `causal_weights`.** The reference interpreter has no `offset` argument and no grouped-query heads (queries and keys must have the same head count). `torch-cpu` supports both, so a program using them still needs PyTorch.
+
+**Pitfalls for an author.**
+- **A too-large learning rate stops cleanly.** On the shipped `order_model`, `lr 0.5` on all 19 parameter leaves diverges (the loss before each update is `5.54`, `3.73`, `17.0`) and within 10 steps fails with `E-NUMERIC` ("Nonfinite adjoint") at a source line, rather than continuing with `nan`. `lr 0.02` on 15 leaves falls strictly; `lr 0.1` on all 19 reaches a loss of `0.13` after 10 steps but overshoots on some steps.
+- **Recipes are a separate boundary from operators.** The newly supported examples still cannot run their declared recipes on `stdlib-cpu`: text corpora report `recipe:corpus` and SGD momentum reports `optimizer:momentum` (see the last table row for the per-example breakdown). Train a decoder on `stdlib-cpu` by giving `train` a fixed batch of token IDs.
+- Operators still unsupported on `stdlib-cpu`, across all 43 shipped examples, are exactly: `causal_conv1d`, `cumsum`, `delta_decay`, `expand_kv_heads`, `gated_delta`, `gather_time`, `one_plus`, `paired_accuracy_by_id`, `rope`, `slice_last`, `time_at`.
+- Incremental decoding is unchanged: this work touched only the `stdlib-cpu` backend.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/portable.py` — four names added to the stdlib operator set.
+- `axl/portable_reverse.py` — reverse-mode rules for `add_positions`, `batch_matmul` and `causal_weights`; `masked_accuracy` joins the metrics the reverse pass skips.
+- `tests/test_portable_attention.py` — new, 27 tests (26 run, 1 skips without PyTorch).
+- `tests/test_portable_text_ops.py` — one "still rejected" test changed from `causal_weights` (now ported) to `one_plus`, because it asserted the opposite of this change.
+- `AXL_REFERENCE.md` — operator list updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Capability layer accepts all four and a whole attention block, and still rejects an unported operator | **Verified** | `tests.test_portable_attention.Capability`, 3 tests. |
+| `stdlib-cpu` values match hand calculation: `[[1,2],[3,4]] @ [[5,6],[7,8]] = [[19,22],[43,50]]`; attention row 2 equals an independent `softmax([1,1,2]/sqrt 2) = [0.248255, 0.248255, 0.50349]`; later keys never change earlier rows | **Verified** | `Values`, 9 tests. |
+| Reverse-mode gradients match an independent central difference and the independent forward mode, over batch and head axes | **Verified** | `Gradients`, 10 tests, to 6 or 7 places, including a full decoder block with embedding, positions, split heads, causal attention, merge and a masked loss. |
+| A small decoder language model trains and its loss falls at least 30% over 8 steps | **Verified** | `test_a_small_decoder_language_model_trains_and_the_loss_falls`. |
+| **The real shipped `examples/order_model.axl`** (two decoder blocks, width 24, 2 heads, 259-token vocabulary) starts near the uniform guess `ln 259 = 5.557` (measured `5.539`) and trains with a strictly falling loss | **Verified** | `ShippedExamples`, learning rate `0.02` on 15 leaves, 10 steps: the loss before each update runs `5.5392 -> 5.1828 -> 4.9143 -> 4.6417 -> 4.3453 -> 4.0227 -> 3.6685 -> 3.2843 -> 2.8828 -> 2.4957`, and is `2.1653` after the last update; about 3 seconds on this machine. |
+| The same model's gradients match an independent central difference across both blocks | **Verified** | Worst relative error `1.03e-08` over 18 entries from 6 leaves (`embed`, `first.q`, `first.down`, `second.v`, `second.attn_scale`, `head`); one gradient pass takes about `0.35` seconds. `ShippedExamples` re-checks the largest entry of 5 leaves to `1e-6`. |
+| Divergence stops with a located `E-NUMERIC` instead of `nan` | **Verified** | `test_a_learning_rate_that_is_too_large_stops_with_a_located_numeric_fault`. |
+| More shipped examples pass the `stdlib-cpu` capability check | **Verified** | Using each tree's own `supported()`: 25 of 43 before, 36 of 43 after, 0 regressions. Newly supported: `decoder`, `docks`, `import_tiny`, `order_contract`, `order_model`, `orders`, `tiny_core`, `tiny_lora`, `tiny_standalone`, `tiny_workflow`, `train_dispatch`. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `stdlib-cpu` and `torch-cpu` agree on these operators' values and gradients | **UNVERIFIED** | `UnverifiedTorch` (1 test) compares them directly. Never executed: PyTorch is not installed. |
+| The newly supported examples' own training recipes and workflows run end to end on `stdlib-cpu` | **Not supported** | Only their operators pass the capability check. Measured with `plan --target stdlib-cpu`: `import_tiny` is blocked by `recipe:corpus`; `orders`, `tiny_lora`, `tiny_workflow` and `train_dispatch` by `optimizer:momentum`; `decoder`, `order_contract`, `order_model`, `tiny_core` and `tiny_standalone` declare no training recipe (`E-RECIPE`), so there is nothing to plan; `docks` declares three recipes and needs one named. To train one of these models on `stdlib-cpu`, give `train` a fixed batch, as the verified `order_model` rows do. |
+
+To close the UNVERIFIED rows, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_attention -v`, then append a new entry with the result.
+
+### 2026-11-25 — `embedding`, `split_heads`, `merge_heads`, `masked_cross_entropy` and tensor literals run on `stdlib-cpu`
+
+**Change.** Four operators that already worked on `torch-cpu` now also run, with gradients, on `stdlib-cpu`, and tensor literals (`[2, 3]`) are no longer rejected there. **No syntax changed**, so the expression grammar above is unchanged.
+
+**Syntax.** Exactly as before:
+- `embedding(ids, table)` — `ids` is an `i64` tensor `[B,T]`, `table` is `[V,D]`, result `[B,T,D]`. An ID outside `0..V-1` is `E-INDEX`.
+- `split_heads(x, 2)` — `[B,T,W]` to `[B,H,T,W/H]`. `merge_heads(x)` — `[B,H,T,D]` back to `[B,T,H*D]`.
+- `masked_cross_entropy(logits, targets, mask)` — logits `[B,T,V]`, `i64` targets and mask `[B,T]`. The mean over the positions where the mask is `1`. A mask entry other than `0` or `1` is `E-MASK`.
+- Tensor literals such as `x * [2, 3]` and `x + [[1, 2], [3, 4]]`.
+
+**Semantics.**
+- Forward values come from the existing independent reference interpreter. The new work is the reverse-mode rules in `axl/portable_reverse.py`, registration in `axl/portable.py`, and one shared helper in `axl/reference.py`.
+- `embedding` has a gradient for the table only (the IDs are integers). A table row looked up by several positions receives the **sum** of their gradients, and a row never looked up receives exactly zero.
+- `split_heads` and `merge_heads` are permutations of the elements. `reference.head_indices` returns the flat input index each output element reads. The forward pass gathers through it and the reverse pass scatters back through it, so the two cannot drift apart. `merge_heads(split_heads(x, 2))` passes the gradient straight through.
+- `masked_cross_entropy` gives every masked-out token a gradient of exactly zero, and averages over the number of active tokens, not over all tokens. With every token active it equals `cross_entropy` on the flattened rows in value and gradient.
+- The capability check in `axl/portable.py` and the planner's own copy in `axl/targets.py` both accept the `literal:` prefix now. They are separate lists and must be changed together.
+
+**Pitfalls for an author.**
+- **`reshape` stops at rank 2.** A `[B*T, V]` logits matrix cannot be reshaped back to `[B,T,V]`. Produce rank-3 logits with a rank-3 `matmul`, as `order_model.axl` does: `embedding(tokens, p.embed) @ p.head`.
+- **A text recipe still needs PyTorch.** The `text` declaration, tokenizers and `corpus` are blocked on `stdlib-cpu` with `E-CAPABILITY` on `recipe:corpus`. After this change that is the *only* blocker `plan` reports for `examples/starter-text/model.axl`; its operators are all supported. To train that model on `stdlib-cpu`, give `train` a fixed batch of token IDs.
+- **This is still not a transformer.** The remaining operators that block the shipped decoder examples are `batch_matmul` and `causal_weights` (attention), `add_positions`, `masked_accuracy`, `gather_time`, `time_at`, `paired_accuracy_by_id`, `cumsum`, `expand_kv_heads`, and for the hybrid models `rope`, `slice_last`, `one_plus`, `causal_conv1d`, `delta_decay` and `gated_delta`.
+- Incremental decoding is unchanged: this work touched only the `stdlib-cpu` backend.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/portable.py` — four names added to the stdlib operator set; the capability check accepts `literal:`.
+- `axl/targets.py` — the planner's copy of the same check accepts `literal:`.
+- `axl/portable_reverse.py` — reverse-mode rules for `split_heads`, `merge_heads`, `embedding` and `masked_cross_entropy`.
+- `axl/reference.py` — the two head-index generators moved into a shared `head_indices` function; the forward gather is otherwise unchanged.
+- `tests/test_portable_text_ops.py` — new, 25 tests (24 run, 1 skips without PyTorch).
+- `AXL_REFERENCE.md` — operator list and text-recipe boundary updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| The capability layer accepts the four operators and tensor literals, still rejects `causal_weights`, and the planner's whitelist agrees | **Verified** | `tests.test_portable_text_ops.Capability`, 4 tests. |
+| `stdlib-cpu` values: embedding rows and repeated IDs, out-of-range IDs, head splitting and merging, masked averages, tensor literals | **Verified** | `Values`, 7 tests; e.g. masked loss `0.7531091265562451` with both tokens active and `1.0986122886681098` (`ln 3`) with the second masked off. |
+| The shared head index map is a permutation, and split then merge is the identity | **Verified** | `HeadIndices`, 2 tests. |
+| Reverse-mode gradients match an independent central difference and the independent forward mode | **Verified** | `Gradients`, 11 tests, to 6 or 7 places, including the table gradient with repeated IDs, an unused row, masked tokens, and an embedding to head-split to loss chain. |
+| Masked tokens get exactly zero gradient; with every token active the gradient equals `cross_entropy`'s | **Verified** | `test_masked_cross_entropy_gives_inactive_tokens_zero_gradient`, `..._matches_the_unmasked_form_...`. |
+| A small embedding-and-head language model trains and its loss falls | **Verified** | `test_a_tiny_language_model_trains_and_the_loss_falls`: at least a 20% fall over six steps. |
+| The shipped `starter-text` `Bigram` model, taken verbatim from the example, trains on a fixed batch | **Verified** | `test_the_shipped_starter_text_model_trains_with_a_fixed_batch`: the first loss is `ln(259) = 5.556828`, the exact uniform-guess value, then falls to `5.060951` after six steps at learning rate `0.5`. |
+| The starter text recipe is still blocked, on `recipe:corpus` only | **Verified** | `test_the_starter_text_recipe_is_still_blocked_on_its_corpus_not_on_an_operator`; `plan --target stdlib-cpu` lists `recipe:corpus` as the only blocker. |
+| More shipped examples run end to end on `stdlib-cpu`'s capability check | **Verified** | Using each tree's own `supported()`: 23 of 43 examples before, 25 of 43 after. Newly supported: `examples/layout.axl` and `examples/starter-text/model.axl`. No example regressed. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `stdlib-cpu` and `torch-cpu` agree on these operators' values and gradients | **UNVERIFIED** | `UnverifiedTorch` (1 test) compares them directly. Never executed: PyTorch is not installed. |
+
+To close the UNVERIFIED row, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_text_ops -v`, then append a new entry with the result.
+
+### 2026-11-25 — `sigmoid`, `silu`, `reshape`, `transpose` and `rms_norm` run on `stdlib-cpu`
+
+**Change.** Five operators that already worked on `torch-cpu` now also run, with gradients, on `stdlib-cpu`, so they need no PyTorch. **No syntax changed**, so the expression grammar above is unchanged.
+
+**Syntax.** Exactly as before:
+- `sigmoid(x)`, `silu(x)` — elementwise, any shape.
+- `reshape(x, [3, 2])` and `reshape(x, [-1, 2])` — row-major, rank at most 2, one extent may be `-1`.
+- `transpose(x, [1, 0])` — rank at most 2. `transpose(x, [0, 1])` is the identity.
+- `rms_norm(x, scale, axis=A, eps=0.000001)` — `scale` has shape `[A]`, `eps` is a positive literal.
+
+**Semantics.**
+- Forward values come from the existing independent reference interpreter. The new work is the reverse-mode (training) rules in `axl/portable_reverse.py` and the registration of the names in `axl/portable.py`.
+- `sigmoid` and `silu` are stable for extreme inputs: `sigmoid(-800) = 0`, `sigmoid(800) = 1`, `silu(800) = 800`.
+- `rms_norm` rescales by the row maximum first, so a row of `1e200` values normalises to `1` without overflow. Both the input and the scale receive gradients. A row with an empty axis is `E-EMPTY`.
+- `reshape` and `transpose` move gradients back through the same element permutation. An identity transpose passes the gradient straight through.
+
+**Pitfalls for an author.**
+- **This does not yet make a transformer portable.** None of the 43 shipped examples became newly runnable on `stdlib-cpu`: 23 of 43 are fully supported before this change and 23 of 43 after. Every shipped example that uses these five operators is still blocked by other operators. Measured by listing every missing operator, not just the first: `hybrid13/hybrid.axl` lacks 13 (`batch_matmul`, `causal_conv1d`, `causal_weights`, `delta_decay`, `embedding`, `expand_kv_heads`, `gated_delta`, `masked_cross_entropy`, `merge_heads`, `one_plus`, `rope`, `slice_last`, `split_heads`), `qwen35-text/text.axl` lacks 12 (the same list without `masked_cross_entropy`), and `order_recall.axl` lacks 6 (`add_positions`, `batch_matmul`, `causal_weights`, `embedding`, `paired_accuracy_by_id`, `time_at`). These ports are a prerequisite, not the unlock.
+- `layout.axl` is blocked only by `literal:tensor`, a tensor literal, which the capability check rejects even though the reference interpreter evaluates it.
+- `silu(-800)` returns `-0.0`, which equals `0` but prints with a sign.
+- Incremental decoding is unchanged: this work touched only the `stdlib-cpu` backend.
+- `rms_norm` uses the same declared-axis rules as before: the axis name must occur exactly once in an `f64` operand's type.
+
+**Files touched.** (Working copy first; merged to the repository after verification.) Both source edits are purely additive: no existing line was changed or removed.
+- `axl/portable.py` — five names added to the stdlib operator set.
+- `axl/portable_reverse.py` — reverse-mode rules for `reshape`, `transpose`, `sigmoid`, `silu` and `rms_norm`.
+- `tests/test_portable_ports.py` — new, 25 tests (23 run, 2 skip without PyTorch).
+- `AXL_REFERENCE.md` — operator list updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| The capability layer accepts all five and still rejects an operator outside the set | **Verified** | `tests.test_portable_ports.Capability`, 3 tests (`cumsum` still gives `E-CAPABILITY`). |
+| `stdlib-cpu` values for all five, including extreme inputs, both axes of `rms_norm`, an empty axis fault | **Verified** | `Values`, 7 tests; e.g. `sigmoid(2) = 0.8807970779778823`, `silu(2) = 1.7615941559557646`, `rms_norm([3,4])` is `[0.8485, 1.1314]`. |
+| Reverse-mode gradients match an independent central difference and the independent forward mode | **Verified** | `Gradients`, 12 tests, each checked against both modes to 6 or 7 places, including `rms_norm` over either axis and through a following `matmul`. |
+| The identity transpose does not lose its gradient to the interpreter's aliasing | **Verified** | `test_the_identity_transpose_passes_the_gradient_through`. |
+| A feed-forward block (norm, two projections, silu gate, projection back) has correct gradients for all five inputs | **Verified** | `test_a_gated_block_written_from_the_ported_operators`. |
+| A model using `silu` trains and its loss falls by at least 10% over five steps | **Verified** | `test_a_block_trains_and_the_loss_falls`, with `xavier_uniform` initial weights. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `stdlib-cpu` and `torch-cpu` agree on these operators' values and gradients | **UNVERIFIED** | `UnverifiedTorch` (2 tests) compares them directly. Never executed: PyTorch is not installed. |
+
+To close the UNVERIFIED row, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_portable_ports -v`, then append a new entry with the result.
+
+### 2026-11-25 — `exp`, `log`, `tanh`, `mean` and `softmax`
+
+**Change.** Five operators join the language, enough to write attention weights, a log-loss and a normalised score from parts.
+
+**Syntax.** All are called by name:
+- `exp(x)`, `log(x)`, `tanh(x)` — elementwise on a scalar, rank-zero tensor or tensor of any shape.
+- `mean(x)` — the average of every element; returns a rank-zero tensor (use `tensor_to_scalar(mean(x))` for an `f64`).
+- `softmax(x, axis=A)` — `A` is an axis name from the operand's declared type, exactly as in `cumsum(x, axis=T)`.
+
+**Semantics.**
+- **`log` of a value that is zero, negative or `-0.0` is `E-NUMERIC`** ("log requires a positive operand"), located at the call. It never returns `-inf` or `nan`.
+- **`exp` that overflows the f64 range (about 710) is `E-NUMERIC`.** `exp(700)` succeeds.
+- **`mean` of an empty tensor is `E-EMPTY`.** `softmax` over an empty axis is `E-EMPTY` at run time. A literal-zero extent such as `Tensor[0; f64]` has no named axis to select, so it is rejected earlier with `E-AXIS`.
+- `softmax` subtracts the maximum along the axis before exponentiating, so `softmax([1000, 1001])` is `[0.2689…, 0.7311…]` with no overflow. Each slice along the axis sums to 1, and adding a constant to a slice does not change the result.
+- Gradients: `d exp = exp(x)`, `d log = 1/x`, `d tanh = 1 - tanh(x)²`, `d mean = 1/count` per element. For `softmax` with probabilities `p` and incoming gradient `g`, `dx_i = p_i (g_i - Σ_j g_j p_j)` along the axis.
+- `mean` returns a rank-zero tensor (`()`), like `sum_all`. `cross_entropy` returns a plain scalar. Do not wrap `cross_entropy` in `tensor_to_scalar`.
+
+**Pitfalls for an author.**
+- **These five names are now reserved.** A function named `exp`, `log`, `tanh`, `mean` or `softmax` fails with `E-NAME` ("Duplicate definition"). No shipped example used any of them. One existing test helper named `mean` was renamed `average`.
+- **`softmax` needs a named axis from the declared type.** `softmax(x)` without `axis=` is a parse error. The axis must occur exactly once in an `f64` operand, so `Tensor[N,N; f64]` has no usable axis, and an `i64` tensor reports `E-AXIS`, as `cumsum` does. `scores` computed by `q @ k` takes its axis names from that result type, so name the axis in a helper whose parameters declare it.
+- **No numerically fused forms yet.** `log(softmax(x, axis=C))` works but computes the softmax first; it can fault with `E-NUMERIC` ("log requires a positive operand") when a probability underflows to `0`. For a classification loss use `cross_entropy`, which is stable.
+- **There is no `max`, `sqrt` or `where`**, so stabilising by hand (subtracting a maximum) is not possible; use `softmax`.
+- **`mean` is whole-tensor only.** For a per-row mean, `sum` is not axis-aware either; use `matmul` with a column of `1/n`.
+- Incremental decoding (`cache incremental`) refuses `exp`, `tanh` and `softmax` with `E-CACHE-GRAPH`.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/ir.py` — `exp`, `log`, `tanh`, `mean`, `softmax` registered; type rules and eager functions added.
+- `axl/compiler.py` — the axis-argument branch for `cumsum` and `rms_norm` now also handles `softmax`.
+- `axl/portable.py` — the five operators added to the stdlib set.
+- `axl/reference.py` — `transcendental` helper for `exp`, `log`, `tanh`; `mean` and `softmax` evaluation with forward-mode tangents.
+- `axl/portable_reverse.py` — reverse-mode rules for all five.
+- `axl/inspection.py` — `inspect` reports the axis of `softmax`, as it does for `cumsum`.
+- `tests/test_math_operators.py` — new, 36 tests (33 run, 3 skip without PyTorch).
+- `tests/test_division_negation.py` — one helper renamed from `mean` to `average`, because `mean` is now a built-in.
+- `AXL_REFERENCE.md` — operator list updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Registration, result types, composition, rejections, reserved names | **Verified** | `tests.test_math_operators.Registration`, 6 tests pass. |
+| `stdlib-cpu` values: `exp`, `log`, `tanh`, `mean`, scalar operand, empty tensor, `log(exp(x)) = x` | **Verified** | `Values`; e.g. `exp(1) = 2.718281828459045`, `tanh(1) = 0.7615941559557649`, `mean([1,2,3,6]) = 3`. |
+| `softmax` on a vector, either axis of a matrix, the middle axis of a rank-three tensor, a single-element axis | **Verified** | `Values`; `softmax([1,2,3]) = [0.0900…, 0.2447…, 0.6652…]`. |
+| `softmax` rows sum to 1, are shift-invariant and do not overflow for inputs near 1000 | **Verified** | `test_softmax_rows_sum_to_one_and_are_shift_invariant`, `test_softmax_is_stable_for_large_inputs`. |
+| Domain and size faults are located `E-NUMERIC` / `E-EMPTY`; `log(softmax)` can underflow where `cross_entropy` cannot | **Verified** | `Faults`, 7 tests; line and definition are checked. `log(softmax([0, 800]))` is `E-NUMERIC`; `cross_entropy` on the same scores returns `800`. |
+| Gradients: reverse mode and independent forward mode agree, and match hand derivations | **Verified** | `Gradients`; `softmax` gradient `[0.25, -0.25]` at `x=[0,0]`. |
+| `softmax` gradient matches an independent central difference, along each axis | **Verified** | `test_softmax_gradient_matches_central_difference` and the per-axis variant; agreement to 7 places. |
+| A cross-entropy written from parts equals the built-in `cross_entropy` in value and gradient | **Verified** | `test_softmax_cross_entropy_written_from_parts_matches_the_builtin`, 12 places. |
+| Training with `log`, `exp` and `mean` in the loss lowers it over three steps | **Verified** | `test_trains_with_a_stabilized_log_loss`. |
+| `inspect` and the stdlib capability layer handle the new operators | **Verified** | `inspect` shows `softmax` with `axis: {name: C, index: 1}`; `portable.supported` accepts `softmax` and `tanh`. |
+| Incremental decoding refuses `exp`, `tanh` and `softmax` and accepts the same graph without them | **Verified** | `IncrementalDecode`, 2 tests. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `torch-cpu` evaluates and differentiates the five operators | **UNVERIFIED** | Implemented with `Tensor.exp`, `.log`, `.tanh`, `.mean` and a max-subtracted softmax. Never executed: PyTorch is not installed. |
+| `torch-cpu` turns `log` of a non-positive value and `exp` overflow into `E-NUMERIC` | **UNVERIFIED** | `log` checks its operand before calling PyTorch; `exp` relies on the runtime's finite check. Needs PyTorch. |
+| `axl verify` and cross-backend `verify` with the new operators | **UNVERIFIED** | Needs PyTorch. `tests.test_math_operators.UnverifiedTorch` (3 tests) stops skipping once it is installed. |
+
+To close the UNVERIFIED rows, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_math_operators tests.test_division_negation tests.test_scalar_broadcast tests.test_subtraction -v`, then append a new entry with the result.
+
+### 2026-11-25 — Division (`/`, `div`) and unary minus (`-a`, `neg`)
+
+**Change.** Two operators join the language: division and negation.
+
+**Syntax.**
+- Division: `a / b` or `div(a, b)`. Same level as `*`, left-associative: `a / b / c` is `(a / b) / c`, and `a + b / c` is `a + (b / c)`.
+- Negation: `-a` or `neg(a)`. `-a * b` is `(-a) * b`; `--a` is `a`; `-sum_all(x)` and `-(a + b)` are valid.
+- `//` still starts a comment, so `a // b` is `a` followed by a comment, not division.
+- Scalar broadcast applies to `/`: `x / 2`, `1 / x`, `x / s`.
+
+**Semantics.**
+- `div` uses the same type rule as `add`, `sub` and `mul` (identical types, or a scalar or rank-zero tensor beside a tensor). `neg` returns its operand's type, so it works on a scalar, a rank-zero tensor and a tensor.
+- **A zero divisor is a fault, not `inf` or `nan`.** On `stdlib-cpu` it raises `E-NUMERIC` ("Division by zero") with the source line and column, for `0` and `-0.0` alike, and for any element of a tensor divisor. Overflow to infinity (`1e308 / 1e-10`) is also `E-NUMERIC`. The fault phase is `verify`, the same as every other `stdlib-cpu` runtime fault.
+- Gradients: `d(a/b)/da = 1/b` and `d(a/b)/db = -(a/b)/b`. A broadcast scalar numerator or divisor receives the sum over the elements it touched. `d(-a)/da = -1`.
+- Unary minus is a real operator, not `mul(a, -1)`, so it also works on a rank-zero tensor, which scalar broadcast does not cover.
+
+**Pitfalls for an author.**
+- **A literal minus sign is still part of a literal.** `-1` is the single constant `-1`. `- 1` (with a space) is `neg` applied to the constant `1`. Both have the same value; they differ only in the typed graph.
+- **After an operand, `-` is still subtraction.** `a-1`, `a -1`, `a - 1` and `a--b` (`a - (-b)`) are subtraction, unchanged.
+- **Incremental decoding rejects both.** `h / 2` and `-h` on the sequence path fail `check` with `E-CACHE-GRAPH`. Use `--cache full`, or fold the scale into a fixed weight.
+- **Integer tensors cannot be divided or negated.** `Tensor[B; i64]` with `/` or `-` is `E-TYPE`.
+- **Division by a value that may be zero needs a guard you must write yourself.** There are no comparisons or `where` yet, so add a small constant to the divisor (`x / (y + 1e-8)`) when a zero is possible.
+- **`mean` can now be written from parts:** `tensor_to_scalar(sum_all(x)) / 4` for four elements. It matches the built-in `mse` in value and gradient when written as a halved sum of squares.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/compiler.py` — `INFIX` gains `"/": (2, "div")`. `atom` reads a leading `-` as `neg`. The comment on `split_signed_literal` is updated.
+- `axl/ir.py` — `div` and `neg` registered; `negate_type` added.
+- `axl/portable.py` — `div` and `neg` added to the stdlib operator set.
+- `axl/reference.py` — `Dual.__neg__` and `Dual.__truediv__` (quotient rule written as `(da - q*db)/b`), `neg` and `div` evaluation.
+- `axl/portable_reverse.py` — reverse-mode rules for `neg` and `div`.
+- `tests/test_division_negation.py` — new, 27 tests (24 run, 3 skip without PyTorch).
+- `tests/test_subtraction.py` — one rejection case changed: `return - a` is now valid, so the case is `return a - -`.
+- `AXL_REFERENCE.md` — operator list and syntax note updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Parsing, precedence, associativity, `//` comment, literal handling, rejections | **Verified** | `tests.test_division_negation.Syntax`, 10 tests pass. |
+| `stdlib-cpu` values: scalar, vector, matrix, empty, rank-zero, negation of a reduction, double negation | **Verified** | `tests.test_division_negation.Stdlib`; e.g. `7/2=3.5`, `24/4/3=2`, `-a*b` at 3,4 is `-12`, `-sum_all` of `[1,2,3]` is `-6`. |
+| Zero divisor, `-0.0` divisor and overflow are located `E-NUMERIC` faults | **Verified** | `test_division_by_zero_is_a_located_fault` (checks line and definition), `test_negative_zero_divisor_is_also_a_fault`, `test_division_does_not_hide_a_nonfinite_result`. |
+| Gradients: reverse and independent forward mode agree, including into a broadcast divisor and numerator | **Verified** | Four gradient tests in both modes; e.g. `a/b` at 6,3 gives `1/3` and `-2/3`; `sum(x/s)` at `x=[2,6]`, `s=2` gives `d/ds = -2`. |
+| A loss written from parts equals the built-in `mse` | **Verified** | `test_mean_squared_error_written_from_parts_matches_mse`: identical loss and gradient. |
+| Training a model with a division in the loss | **Verified** | `test_trains_a_model_with_a_division_in_the_loss`: loss 3.25, gradient `[[-1],[-1.5]]`, loss decreases. |
+| `stdlib-cpu` capability check accepts `div` and `neg` and still rejects `silu` | **Verified** | Direct call to `portable.supported`: accepted; `silu` gives `E-CAPABILITY`. |
+| Incremental decoding refuses both operators and accepts the same graph without them | **Verified** | `tests.test_division_negation.IncrementalDecode`, 2 tests. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `torch-cpu` evaluates and differentiates `div` and `neg` | **UNVERIFIED** | Implemented as `operator.truediv` and `operator.neg` on PyTorch tensors. Never executed: PyTorch is not installed. |
+| `torch-cpu` turns a zero divisor into `E-NUMERIC` | **UNVERIFIED** | The expectation is that PyTorch yields `inf`/`nan` and the runtime's existing finite check raises `E-NUMERIC`, but the fault will not carry the "Division by zero" message. Needs PyTorch. |
+| `axl verify` and cross-backend `verify` with `div` and `neg` | **UNVERIFIED** | Needs PyTorch. `tests.test_division_negation.UnverifiedTorch` (3 tests) stops skipping once it is installed. |
+
+To close the UNVERIFIED rows, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_division_negation tests.test_scalar_broadcast tests.test_subtraction -v`, then append a new entry with the result.
+
+### 2026-11-25 — Scalar broadcast for `+`, `-`, `*`
+
+**Change.** A scalar or rank-zero tensor may now be combined with a tensor in `add`, `sub` and `mul`. This is the only broadcast in the language.
+
+**Syntax.** No new tokens. These now compile where they were `E-SHAPE`:
+- `x * 0.5`, `0.5 * x`, `x + 1`, `1 + x`, `x - 1`, `10 - x`
+- `0 - x` and `x * -1` (tensor negation), `sub(10, x)`
+- `x * s` where `s: f64`, and `x * r` where `r: Tensor[; f64]`
+
+**Semantics.**
+- The result has the shape of the tensor operand. The scalar is applied to every element.
+- Only rank zero broadcasts: `f64` (including literals) or `Tensor[; f64]`, against a tensor of rank one or more. The tensor may have a symbolic or concrete shape, or be empty (`[]` stays `[]`).
+- Two tensors still need identical shapes: `Tensor[N]` with `Tensor[M]` is `E-SHAPE`, and rank one with rank two is `E-SHAPE`. A scalar beside a rank-zero tensor is still `E-SHAPE`, as before. An `i64` tensor with a scalar is still `E-TYPE`.
+- Gradients: the tensor side behaves as before. A broadcast scalar parameter receives the **sum** of the gradients over every element it touched. For `sum((x - s) * (x - s))` with `x=[3,5]`, `s=1`, `d/ds = -12`.
+- `mse` keeps its strict rule (identical shapes). Only `add`, `sub` and `mul` changed.
+
+**Pitfalls for an author.**
+- Broadcast is scalar-only. There is no row or column broadcast, no expand, and no `[N]` against `[B,N]`. Use `add_bias` for the bias case.
+- Incremental decoding (`cache incremental`) does not accept it. A graph containing `h * 2` on the sequence path fails `check` with `E-CACHE-GRAPH`. Use `--cache full`, or move the scalar scaling onto a fixed weight instead.
+- This does not add unary minus or division. Negate with `0 - x` or `x * -1`; scale by a reciprocal literal, e.g. `x * 0.25`, in place of `x / 4`.
+
+**Files touched.** (Working copy first; merged to the repository after verification.)
+- `axl/ir.py` — new `elementwise` type rule used by `add`, `sub`, `mul`. `same` is unchanged and still serves `mse`.
+- `axl/reference.py` — new `broadcast` helper used by the `add`, `sub`, `mul` cases.
+- `axl/portable_reverse.py` — reverse rules for `add`, `sub`, `mul` index each operand modulo its length, so a one-element operand accumulates every output gradient. `add_bias` keeps its own rule.
+- `tests/test_scalar_broadcast.py` — new, 16 tests (14 run, 2 skip without PyTorch).
+- `AXL_REFERENCE.md` — operator paragraph updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Typing: accepted forms, result shapes, and the four rejections above | **Verified** | `tests.test_scalar_broadcast.Typing`, 5 tests pass. |
+| `stdlib-cpu` values for vector, matrix, empty, rank-zero operand, precedence, tensor negation | **Verified** | `tests.test_scalar_broadcast.Stdlib`; e.g. `x*0.5` of `[2,4,6]` is `[1,2,3]`; `10-x` is `[8,6,4]`; `x*-1` is `[-2,-4,-6]`. |
+| Gradients, reverse mode and independent forward mode agree, including into a broadcast scalar | **Verified** | `Stdlib.test_gradient_reaches_a_broadcast_scalar` (`d/ds = -12`) and two companions, both modes. |
+| Training a model with a scaled loss | **Verified** | `Stdlib.test_trains_with_a_scaled_loss`: loss 6.5, gradient `[[-2],[-3]]`, loss decreases. |
+| Incremental decoding refuses it and accepts the same graph without it | **Verified** | `tests.test_scalar_broadcast.IncrementalDecode`, 2 tests. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output before and after (same one fault, `qwen35-tokenizer/text.axl`). |
+| No regression in the existing suite | **Verified** | Per-test outcomes of the 235 existing tests are identical before and after: 168 failing rows both times, 0 new, 0 fixed. All fail only because PyTorch is absent. |
+| `torch-cpu` evaluates and differentiates scalar broadcast | **UNVERIFIED** | Relies on PyTorch's own broadcasting of 0-d tensors; the compiler emits the same `add`/`sub`/`mul` ops. Never executed: PyTorch is not installed. |
+| `axl verify` and cross-backend `verify` with broadcast | **UNVERIFIED** | Needs PyTorch. `tests.test_scalar_broadcast.UnverifiedTorch` (2 tests) stops skipping once it is installed. |
+
+To close the UNVERIFIED rows, install `torch==2.7.1+cpu` and run `python -m unittest tests.test_scalar_broadcast tests.test_subtraction -v`, then append a new entry with the result.
+
+### 2026-11-25 — Add subtraction (`-` and `sub`)
+
+**Change.** Subtraction is now a language operator.
+
+**Syntax.**
+- Infix: `a - b`.
+- By name: `sub(a, b)`. Identical meaning; use whichever reads better.
+- All of these are subtraction: `a - b`, `a-b`, `a -1`, `a-1`, `a - 1`.
+
+**Semantics.**
+- `sub` registers in the operator table with the same type rule as `add`: both operands must have identical declared types, otherwise `E-SHAPE` (mismatched shapes) or `E-TYPE` (mismatched dtype, e.g. `i64` minus `f64`) with a source location.
+- `-` has the same precedence as `+` and associates left: `10 - 4 - 3` is `3`, and `a - b * c` is `a - (b * c)`.
+- Gradients: `d(a-b)/da = +1`, `d(a-b)/db = -1`.
+
+**Pitfalls for an author.**
+- **A signed literal after an operand is subtraction.** Before this change `a-1` was a parse error because `-1` lexed as a negative literal. The parser now splits it into `-` and `1` when it follows an operand. A negative literal anywhere else (`let z = -1`, `return -2.5`) is unchanged.
+- **There is no unary minus.** `-a` is rejected (`E-NAME`). Negate a scalar as `0 - a`.
+- **A tensor cannot be negated in one token.** `0 - x` and `x * -1` are rejected with `E-SHAPE` when `x` is a tensor, because a literal is a scalar and AXL has no broadcasting. This is a pre-existing gap, not caused by this change.
+- Operands must match exactly, including symbolic dimensions: `Tensor[N]` minus `Tensor[M]` is an error even if `N` and `M` are equal at runtime.
+
+**Files touched.**
+- `axl/compiler.py` — `INFIX` gains `"-": (1, "sub")`; new `split_signed_literal` called after each operand in `expr`.
+- `axl/ir.py` — `OPS["sub"] = Operator(2, same, operator.sub)`.
+- `axl/portable.py` — `sub` added to the stdlib operator set.
+- `axl/portable_reverse.py` — reverse-mode rule for `sub`.
+- `axl/reference.py` — `Dual.__sub__` and a `sub` case in the independent reference interpreter.
+- `axl/decode.py` — `sub` treated as an elementwise operator in incremental decoding.
+- `tests/test_oracle.py` — hand-written oracle evaluates `sub`.
+- `tests/test_subtraction.py` — new, 15 tests.
+- `AXL_REFERENCE.md` — operator list and syntax note updated.
+
+**Verification.** Python 3.12.10, Windows, no PyTorch installed.
+
+| Claim | Status | Evidence |
+|---|---|---|
+| Parsing, precedence, associativity, signed-literal handling | **Verified** | `tests.test_subtraction.Syntax`, 6 tests pass. |
+| `stdlib-cpu` values for scalars, vectors, matrices, empty tensors | **Verified** | `tests.test_subtraction.Stdlib`, passes; e.g. `5-3=2`, `10-4-3=3`, `10-2*3=4`, `[5,7]-[1,2]=[4,5]`. |
+| `stdlib-cpu` gradients, reverse mode and independent forward mode agree | **Verified** | `(a-b)*(a-b)` at a=5, b=3 gives loss 4 and gradients `{a: 4, b: -4}` in both modes. |
+| Training a model whose loss subtracts a target | **Verified** | `test_trains_a_model_with_a_subtracted_target`: loss 13, gradient `[[-4],[-6]]`, loss decreases. |
+| No existing program changed meaning | **Verified** | All 43 example `.axl` files compile to identical typed output (operands, types, source offsets) before and after. One file (`qwen35-tokenizer/text.axl`) faults both before and after for a missing optional dependency. |
+| No regression in the existing suite | **Verified** | Failing-test set identical before and after (167 failing both times, 0 new, 0 fixed). All 167 fail only because PyTorch is absent. |
+| `torch-cpu` evaluates `sub` and differentiates it | **UNVERIFIED** | Implemented as `operator.sub` on PyTorch tensors. Never executed: PyTorch is not installed on the authoring machine. |
+| `axl verify` (reference interpreter vs PyTorch autograd) on `sub` | **UNVERIFIED** | Needs PyTorch. |
+| Cross-backend `verify --backends torch-cpu stdlib-cpu` on `sub` | **UNVERIFIED** | Needs PyTorch. |
+
+To verify the three UNVERIFIED rows, install `torch==2.7.1+cpu`, then run `python -m unittest tests.test_subtraction -v`. The 4 tests in `UnverifiedTorch` and `Stdlib.test_verify_checks_sub_against_the_independent_reference` stop skipping. When they pass, add a new entry recording the result.
+
+### 2026-11-25 — Baseline (release 0.41.0 as received)
+
+**Change.** Initial state recorded when this log began. No syntax changed.
+
+**Expression operators at baseline.** `+` (`add`), `*` (`mul`), `@` (`matmul`). Registered operators callable by name: `add`, `mul`, `matmul`, `add_bias`, `relu`, `silu`, `sigmoid`, `sum_all`, `mse`, `tensor_to_scalar`, `cross_entropy`, `accuracy`, `argmax_class`, and the layout, attention and sequence operators listed by `axl capabilities`.
+
+**Types at baseline.** `f64` scalars; `Tensor[...; f64]` ranks 0–4; `Tensor[...; i64]` ranks 1–2.
+
+**Verification at baseline.** Python 3.12.10 without PyTorch: `stdlib-cpu` `doctor`, `check`, `run` and `train` match documented values (`11.0`; loss `2.5 -> 1.40625`). Full suite: 220 tests, 53 pass, 5 skipped, 167 fail only because PyTorch is absent.
