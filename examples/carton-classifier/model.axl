@@ -1,0 +1,38 @@
+module trial.carton_classifier @v0_2
+
+// Synthetic inspection inputs and three class logits: pass, recheck, hold.
+model CartonClassifier {
+    params {
+        w1:Tensor[4,16;f64] = xavier_uniform(41),
+        b1:Tensor[16;f64] = zeros,
+        w2:Tensor[16,3;f64] = xavier_uniform(42),
+        b2:Tensor[3;f64] = zeros
+    }
+    forward[B:dim](p:Self.params,x:Tensor[B,4;f64]) {
+        let hidden = relu(add_bias(x @ p.w1,p.b1))
+        return add_bias(hidden @ p.w2,p.b2)
+    }
+}
+fn loss[B:dim](p:CartonClassifier.params,x:Tensor[B,4;f64],labels:Tensor[B;i64]) {
+    return cross_entropy(CartonClassifier.forward(p,x),labels)
+}
+fn correct[B:dim](p:CartonClassifier.params,x:Tensor[B,4;f64],labels:Tensor[B;i64]) {
+    return accuracy(CartonClassifier.forward(p,x),labels)
+}
+fn classify[B:dim](p:CartonClassifier.params,x:Tensor[B,4;f64]) {
+    return argmax_class(CartonClassifier.forward(p,x))
+}
+training inspect {
+    dataset "dataset.json"
+    parameters native
+    loss loss
+    metric correct
+    trainable [p.*]
+    optimizer adamw
+    weight_decay 0.01
+    lr 0.03
+    batch_size 16
+    epochs 20
+    seed 31
+    shuffle true
+}
