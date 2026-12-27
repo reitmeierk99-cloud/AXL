@@ -1,0 +1,41 @@
+module inventory.release_test @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+
+conversations validation_rows for lookup_stock {
+        group dev tags [development] wording stock args [("K4"),("L5"),("M6"),("N1"),("O2"),("P3")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+}
+training crossed_grid {
+    corpus "train.jsonl" validation validation_rows parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 1 shuffle false
+}
+test grid_development for generation reply {
+    table shelf {
+        group dev_stock tags [development_stock] wording stock args [("K4"),("L5"),("M6"),("N1"),("O2"),("P3")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group dev_count tags [development_count] wording count args [("K4"),("L5"),("M6"),("N1"),("O2"),("P3")] results [0,8]
+            prompt "Count {arg.sku}?" expect " answer {result}"
+    }
+}
+test grid_transfer for generation reply {
+    table shelf {
+        group definitions tags [known_definition] wording definition direct
+            prompt ["What does SKU mean?","SKU definition?","What is the meaning of SKU?","What does SKU stand for?"] expect " answer stock keeping unit"
+        group familiar_stock tags [familiar_stock] wording stock args [("K1"),("K2"),("K3"),("L2"),("L3"),("L4"),("M3"),("M4"),("M5"),("N4"),("N5"),("N6"),("O1"),("O5"),("O6"),("P1"),("P2"),("P6")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group familiar_count tags [familiar_new_wording] wording count args [("K1"),("K2"),("K3"),("L2"),("L3"),("L4"),("M3"),("M4"),("M5"),("N4"),("N5"),("N6"),("O1"),("O5"),("O6"),("P1"),("P2"),("P6")] results [0,8]
+            prompt "Count {arg.sku}?" expect " answer {result}"
+        group heldout_stock tags [heldout_stock] wording stock args [("K5"),("K6"),("L1"),("L6"),("M1"),("M2"),("N2"),("N3"),("O3"),("O4"),("P4"),("P5")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group heldout_count tags [heldout_new_wording] wording count args [("K5"),("K6"),("L1"),("L6"),("M1"),("M2"),("N2"),("N3"),("O3"),("O4"),("P4"),("P5")] results [0,8]
+            prompt "Count {arg.sku}?" expect " answer {result}"
+        group new_digit tags [new_digit] wording stock args [("K7"),("L7")] results [0,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+    }
+}
