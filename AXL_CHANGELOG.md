@@ -35,6 +35,41 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-27 — Explicit CUDA hardware preflight
+
+**Change.** New diagnostic command only; no AXL CUDA model execution or
+language grammar changes. CPU targets retain their existing semantics.
+
+**Syntax.** `axl doctor --target torch-cuda [--device-index N] [--text]`.
+The ordinal is process-visible. An omitted index selects the sole visible
+card only; a multiple-device process needs explicit selection. The report
+has scope `hardware-preflight`, `axl_training_supported:false`, no CPU
+fallback. Nonzero exit indicates failed or unavailable hardware readiness.
+
+**Semantics and pitfalls.** The diagnostic reports CUDA-enabled library,
+device visibility, selection, initialization and a tiny synchronized FP32
+matmul/gradient/weight step; this does not execute an AXL recipe. Capability
+report lists the diagnostic separately. `plan`, `probe` and `build` still
+reject the unsupported CUDA backend. Do not infer full CUDA support from a
+device name, CUDA driver version or a hardware-ready receipt.
+
+**Files touched.** `axl/cuda_preflight.py`, `axl/cli.py`,
+`tests/test_cuda_preflight.py`, generated `CAPABILITIES.md`,
+`AXL_REFERENCE.md`, `design/CUDA_Preflight.md`.
+
+**Verified.** On Python 3.12.14 / PyTorch 2.7.1+cpu, real CUDA doctor refused
+with nonzero exit, `cpu_only_build`, no device, zero probes and no fallback.
+Without PyTorch it returned `backend_unavailable`. CPU doctor checks
+passed; model CUDA plan/probe/build rejected without emitting weights.
+Eight targeted tests passed; full pinned regression ran 323 tests in
+216.645s: 319 passed, four optional skips, zero failures or errors. Python
+socket audit recorded zero attempts (not OS-level isolation). Simulated
+control-flow cases do not establish GPU compute.
+
+**UNVERIFIED.** Positive GPU kernel/placement and allocation observations,
+actual CUDA AXL model training, same-device resume and CPU/GPU parity await
+isolated hardware validation; see the [staged test plan](design/CUDA_Preflight.md).
+
 ### 2026-12-27 — Nonlinear numeric authoring and checkpoint proof
 
 **Change.** No new AXL language syntax or runtime behavior. Add a fictional

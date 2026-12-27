@@ -1,0 +1,1 @@
+{"backend": "stdlib-cpu", "device": "cpu", "python": "3.12.14", "advertised": ["f64"], "probes": {"f64": {"device": "cpu", "gradient": 4.0, "updated_weight": 0.0, "passed": true}}, "passed": true}

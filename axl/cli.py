@@ -236,9 +236,10 @@ def options(argv):
         action_parser.add_argument("--stream-text",action="store_true",help="Use disk-backed text windows and bounded minibatches")
     probe.add_argument("--resume",type=Path)
     probe.add_argument("--target",default="torch-cpu")
-    doctor = actions.add_parser("doctor",help="Exercise the installed AXL training backend")
+    doctor = actions.add_parser("doctor",help="Exercise a CPU backend or check CUDA hardware readiness")
     doctor.add_argument("--text",action="store_true")
-    doctor.add_argument("--target",choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
+    doctor.add_argument("--target",choices=("torch-cpu","stdlib-cpu","torch-cuda"),default="torch-cpu")
+    doctor.add_argument("--device-index",type=int,help="CUDA preflight only: process-visible device ordinal")
     shard = actions.add_parser("shard",help="pack independent numeric rows into a new local sharded dataset")
     shard.add_argument("source",type=Path)
     shard.add_argument("--recipe")
@@ -318,6 +319,11 @@ def command(opt):
         from .starter import init
         return init(opt.directory,opt.template)
     if opt.action=="doctor":
+        if opt.target=="torch-cuda":
+            from .cuda_preflight import doctor
+            return doctor(opt.device_index)
+        if opt.device_index is not None:
+            raise Fault("E-USAGE","--device-index is available only for CUDA hardware preflight.")
         if opt.target=="stdlib-cpu":
             from .portable import doctor
         else:
@@ -328,6 +334,7 @@ def command(opt):
         from . import __version__
         from .portable import NAME, OPS as PORTABLE_OPS
         return dict(version=__version__,devices={"cpu":["f64","f32"]},default="cpu f64",
+                    diagnostics={"torch-cuda":{"scope":"hardware-preflight","precision":["f32"],"axl_training_supported":False}},
                     backends={"torch-cpu":{"precision":["f32","f64"]},NAME:{"precision":["f64"],
                                 "commands":["run","train","build","predict","probe","test"],"recipes":"unsharded numeric f64 SGD or AdamW",
                                 "optimizer":"sgd","recipe_optimizers":["sgd","adamw"],"gradient_modes":["reverse","forward"],
@@ -627,9 +634,13 @@ def main(argv=None):
         result = command(opt)
         if opt.action == "doctor" and opt.text:
             torch_info = f" | PyTorch {result['torch']}" if "torch" in result else ""
-            print(f"{result['backend']} on {result['device']} | Python {result['python']}{torch_info}")
+            device_info = result["device"] if result["device"] is not None else "no selected device"
+            print(f"{result['backend']} on {device_info} | Python {result['python']}{torch_info}")
+            if result.get("scope")=="hardware-preflight":
+                print(f"CUDA hardware preflight: {result['status']}. AXL CUDA training is not supported.")
             for name,probe in result["probes"].items():
-                print(f"{name}: " + ("passed optimizer update" if probe["passed"] else str(probe)))
+                label = "passed hardware smoke" if result.get("scope")=="hardware-preflight" else "passed optimizer update"
+                print(f"{name}: " + (label if probe["passed"] else str(probe)))
             if "error" in result:
                 print(result["error"],result["remedy"])
         elif opt.action=="verify" and opt.backends and opt.text:

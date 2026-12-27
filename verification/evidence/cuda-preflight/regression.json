@@ -1,0 +1,13 @@
+{
+  "python": "3.12.14",
+  "torch": "2.7.1+cpu",
+  "ran": 323,
+  "passed": 319,
+  "optional_skips": 4,
+  "failures": 0,
+  "errors": 0,
+  "seconds": 216.645,
+  "python_socket_attempts": 0,
+  "os_isolation_verified": false,
+  "cuda_success_path_verified": false
+}

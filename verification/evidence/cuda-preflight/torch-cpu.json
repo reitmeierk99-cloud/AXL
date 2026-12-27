@@ -1,0 +1,1 @@
+{"backend": "torch-cpu", "device": "cpu", "python": "3.12.14", "advertised": ["f32", "f64"], "probes": {"f32": {"device": "cpu", "gradient": -4.0, "updated_weight": 1.0, "passed": true}, "f64": {"device": "cpu", "gradient": -4.0, "updated_weight": 1.0, "passed": true}}, "passed": true, "torch": "2.7.1+cpu"}
