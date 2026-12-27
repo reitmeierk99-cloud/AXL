@@ -35,6 +35,33 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-27 — Nonlinear numeric authoring and checkpoint proof
+
+**Change.** No new AXL language syntax or runtime behavior. Add a fictional
+four-input, three-class carton classifier with a single ReLU hidden layer
+and exactly 131 native f64 trainable scalars, a fixed lot-separated evaluation,
+and a reproducible fixture/scoring utility.
+
+**Syntax and semantics.** `parameters native`, `xavier_uniform(seed)`,
+`add_bias`, `relu`, `cross_entropy`, `accuracy`, `argmax_class`,
+`optimizer adamw`, and `trainable [p.*]` compose a complete numeric
+model and recipe. Predict through the named entry with saved weights.
+Use the identical target and pinned interpreter to resume a checkpoint.
+
+**Pitfalls.** This is a same-author synthetic integration test, not an
+independent author qualification, real inspection model, GPU test, or
+evidence of LLM generalization. Held-out lots were frozen before training.
+
+**Files touched.** `examples/carton-classifier/`,
+`verification/carton_classifier.py`, `tests/test_carton_classifier.py`.
+
+**Verified.** `axl build` on stdlib CPU f64 (Python 3.12.14 -S), 480
+updates; 128/128 development and 128/128 held-out predictions, all three
+class recalls perfect. Pause at 113 and resume to 480 produced exactly the
+same model and checkpoint envelopes, predicted classes and logits.
+Full pinned suite 315 executed, 311 passed, four optional skips, zero failures.
+See [protocol and reproduction](examples/carton-classifier/RESULTS.md).
+
 ### 2026-12-27 — Explicit strict model reload diagnostics
 
 **Change.** No new AXL syntax or numerical behavior. When a saved model

@@ -1,0 +1,63 @@
+{
+  "fictional": true,
+  "sha256": {
+    "dataset.json": "063a6021db16cc6d96672c47b2297d4c394472a6b9bfc1ba4b058124631343b4",
+    "dev.inputs.json": "ed66e857f74583dd3c0d17319846c27393447d54e5efc8782ec7344b3d903ca5",
+    "model.axl": "0dfcb9354e65acf7676584d490ca0718dbcfd91f1942f19bd81c666f07625b99",
+    "test.inputs.json": "4c3508a25962023252f118f8a0f0a4bb381d0a86a54e379400ff587a6a85c393",
+    "train.json": "684c8a4e54f05b334c874ec5d44f6b99a4f1b41a074077817ecebc9efd978ea2",
+    "validation.json": "89a81497d5caac4b71a518d4f279f709ebecb0f04fc16c0a655eb04a6f08cd67"
+  },
+  "splits": {
+    "test": {
+      "class_counts": {
+        "0": 64,
+        "1": 32,
+        "2": 32
+      },
+      "lots": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "rows": 128
+    },
+    "train": {
+      "class_counts": {
+        "0": 192,
+        "1": 96,
+        "2": 96
+      },
+      "lots": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "rows": 384
+    },
+    "validation": {
+      "class_counts": {
+        "0": 64,
+        "1": 32,
+        "2": 32
+      },
+      "lots": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "rows": 128
+    }
+  }
+}

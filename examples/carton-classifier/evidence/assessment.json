@@ -1,0 +1,50 @@
+{
+  "exact_checkpoint_envelope": true,
+  "exact_model_envelope": true,
+  "exact_test_logits": true,
+  "exact_test_predictions": true,
+  "full_checkpoint_digest": "eca962d729684bcb9faa8410064abdd5ef1ae733a25089db256d9709abdaada5",
+  "full_model_digest": "16d81e1bac5d3fdfa42ff74ee7489e45ab648cd0a94b00c5543591fc6c0a5d88",
+  "heldout": {
+    "correct": 128,
+    "passed": true,
+    "per_class_correct": [
+      64,
+      32,
+      32
+    ],
+    "per_class_total": [
+      64,
+      32,
+      32
+    ],
+    "total": 128
+  },
+  "model_step": 480,
+  "parameter_bytes": 1048,
+  "parameter_count": 131,
+  "parameter_shapes": {
+    "b1": [
+      16
+    ],
+    "b2": [
+      3
+    ],
+    "w1": [
+      4,
+      16
+    ],
+    "w2": [
+      16,
+      3
+    ]
+  },
+  "pause_step": 113,
+  "protocol_version": "same-author-integration-1",
+  "python": "3.12.14",
+  "resumed_checkpoint_digest": "eca962d729684bcb9faa8410064abdd5ef1ae733a25089db256d9709abdaada5",
+  "resumed_model_digest": "16d81e1bac5d3fdfa42ff74ee7489e45ab648cd0a94b00c5543591fc6c0a5d88",
+  "target": "stdlib-cpu",
+  "validation_correct": 128,
+  "validation_total": 128
+}

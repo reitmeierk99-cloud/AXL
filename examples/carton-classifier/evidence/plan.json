@@ -1,0 +1,33 @@
+{
+  "backend": "stdlib-cpu",
+  "blocker": null,
+  "blockers": [],
+  "estimated_parameter_bytes": 1048,
+  "fallback": null,
+  "frozen": [],
+  "passed": true,
+  "peak_training_bytes": null,
+  "precision": "f64",
+  "recipe": "inspect",
+  "requirements": [
+    "precision:f64",
+    "forward:matmul",
+    "forward:add_bias",
+    "forward:relu",
+    "forward:cross_entropy",
+    "forward:accuracy",
+    "backward:cross_entropy",
+    "backward:add_bias",
+    "backward:matmul",
+    "backward:relu",
+    "optimizer:adamw"
+  ],
+  "source_device": "cpu",
+  "status": "planned",
+  "trainable": [
+    "p.w1",
+    "p.b1",
+    "p.w2",
+    "p.b2"
+  ]
+}
