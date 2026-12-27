@@ -113,3 +113,13 @@ Use `axl plan SOURCE --target stdlib-cpu` to get all static target blockers with
 ## Inherited recipes, phase profiles and sampler seeds
 
 Use `training CHILD extends PARENT { ... }` to override fields of a preceding recipe. `axl plan SOURCE --recipe CHILD` shows the effective differences and schedule. Use `study NAME for RECIPE uses PREVIOUS_STUDY` to apply the same evaluation rules to another recipe. `axl profile SOURCE --recipe CHILD --breakdown --steps N` measures a bounded CPU training run. `--study NAME --breakdown` measures a complete study. `axl experiment SOURCE --case NAME --seeds 17 29 --out DIRECTORY` trains a matched pair for each sampler seed. See the [inventory commands and report fields](examples/inventory-spec/capabilities/README.md#inherit-profile-and-repeat-an-experiment).
+
+### Saved-model compatibility diagnostics
+
+Strict reload still rejects a mismatch in the saved and current environment,
+roots, parameter record names, or model source/typed identity. `E-MODEL`
+in the bind phase now lists `mismatch_fields` and, when a saved environment
+object is present, `environment_mismatches`: field and presence flags plus
+saved/current values for recognized runtime fields. This does not authorize
+cross-environment reload or alter saved weights. For a Python patch mismatch,
+restore the pinned interpreter and rerun the original verification.

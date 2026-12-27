@@ -35,6 +35,29 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-27 — Explicit strict model reload diagnostics
+
+**Change.** No new AXL syntax or numerical behavior. When a saved model
+cannot bind because of incompatible source identity, parameter roots,
+environment or parameters, the structured `E-MODEL` error identifies the
+mismatch categories. Recognized runtime environment fields include saved
+and current values and presence flags. Unknown extra environment values
+are not echoed.
+
+**Semantics.** Strict replay and source/weight guards stay unchanged.
+This diagnostic does not grant cross-runtime compatibility, run a model
+under an untested environment, or rewrite an artifact.
+
+**Files touched.** `axl/dataset.py`, `AXL_REFERENCE.md`,
+`tests/test_model_environment_diagnostic.py`.
+
+**Verified.** Four dedicated compatibility tests passed. Real CLI on
+Python 3.12.16 refused a saved 3.12.14 artifact, with explicit
+`environment_mismatches` showing the patch-version difference; the same
+artifact reloaded successfully on its pinned Python 3.12.14/PyTorch
+2.7.1+cpu environment. No compatibility guard was removed.
+
+
 ### 2026-12-27 — Balanced 6×6 SKU composition study (no language change)
 
 **Change.** Added a fixed 216-update, 18-train/6-development/12-held-out

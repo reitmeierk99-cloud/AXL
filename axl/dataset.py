@@ -556,10 +556,33 @@ def validate_saved(model,reader,fn,env,*,text_spec=None,require_text=False,match
         compatible = (isinstance(identity, dict) and identity.get("profile") == current["profile"]
                       and identity.get("model_id") == current["model_id"] and isinstance(identity.get("entries"), dict)
                       and (not match_entry or identity["entries"].get(fn.name) == current["entries"][fn.name]))
-    if (not compatible or model.get("roots") != roots
-            or model.get("environment") != env or not isinstance(model.get("parameters"), dict)
-            or model["parameters"].keys() != roots.keys()):
-        raise Fault("E-MODEL", "Source, runtime or parameter roots differ from the saved model.", "bind")
+    mismatches = []
+    saved_env = model.get("environment")
+    if not compatible:
+        mismatches.append("source_or_identity")
+    if model.get("roots") != roots:
+        mismatches.append("roots")
+    if saved_env != env:
+        mismatches.append("environment")
+    if not isinstance(model.get("parameters"), dict) or model["parameters"].keys() != roots.keys():
+        mismatches.append("parameters")
+    if mismatches:
+        environment_mismatches = []
+        if isinstance(saved_env, dict) and saved_env != env:
+            for key in sorted(saved_env.keys() | env.keys()):
+                if key in saved_env and key in env and saved_env[key] == env[key]:
+                    continue
+                entry = dict(field=key,saved_present=key in saved_env,current_present=key in env)
+                # Report values only for fields expected by this runtime, never arbitrary
+                # extra fields from the artifact or the parameter payload.
+                if key in env:
+                    entry["current"] = env[key]
+                    if key in saved_env and isinstance(saved_env[key],(str,int,float,bool,type(None))):
+                        entry["saved"] = saved_env[key]
+                environment_mismatches.append(entry)
+        raise Fault("E-MODEL", "Source, runtime or parameter roots differ from the saved model.", "bind",
+                    mismatch_fields=mismatches,saved_environment_valid=isinstance(saved_env,dict),
+                    environment_mismatches=environment_mismatches)
     if type(model.get("step")) is not int or model["step"]<0:
         raise Fault("E-MODEL","Invalid model step.","bind")
     def check_leaf(typ,value):
