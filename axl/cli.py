@@ -61,6 +61,19 @@ def options(argv):
     starter = actions.add_parser("init",help="Create an editable numeric or text project")
     starter.add_argument("directory",type=Path)
     starter.add_argument("--template",choices=("numeric","text"),default="numeric")
+    experiment = actions.add_parser("experiment",help="Compare two fixed-budget studies on identical cases")
+    experiment.add_argument("source",type=Path)
+    experiment.add_argument("--case",required=True)
+    experiment.add_argument("--seeds", type=int, nargs="+", help="Train both recipes at each listed sampler seed")
+    mode = experiment.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out",type=Path,help="Train both endpoints into a new directory")
+    mode.add_argument("--models",nargs=2,type=Path,metavar=("BASE","CANDIDATE"))
+    mode.add_argument("--reports",nargs=2,type=Path,metavar=("BASE","CANDIDATE"))
+    study = actions.add_parser("study",help="Evaluate declared updates in one continuous training run")
+    study.add_argument("source",type=Path)
+    study.add_argument("--case",required=True)
+    study.add_argument("--out",type=Path,required=True)
+    study.add_argument("--keep-last",action="store_true",help="Also retain the fixed-budget endpoint for independent comparisons")
     bench = actions.add_parser("benchmark",help="compare a declared local model against a framework reference")
     bench.add_argument("source",type=Path)
     bench.add_argument("--case")
@@ -151,6 +164,8 @@ def options(argv):
     prompt = generate.add_mutually_exclusive_group(required=True)
     prompt.add_argument("--prompt")
     prompt.add_argument("--prompt-file",type=Path)
+    prompt.add_argument("--replay",type=Path,help="Replay a recorded fixture-backed generation")
+    generate.add_argument("--fixture",action="append",help="Bind a declared local tool fixture (repeat per tool)")
     prompt.add_argument("--evaluate",choices=("train","validation"))
     generate.add_argument("--after",help="evaluate the suffix following the first literal delimiter")
     generate.add_argument("--max-new-tokens",type=int)
@@ -212,6 +227,7 @@ def options(argv):
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
     plan.add_argument("source",type=Path)
     plan.add_argument("--recipe")
+    plan.add_argument("--spec",help="Inspect a checked model specification without loading weights or data")
     plan.add_argument("--target",help="Backend name or local restricted target JSON. Check before loading data.")
     probe = actions.add_parser("probe",help="Observe one isolated optimizer update")
     probe.add_argument("source",type=Path)
@@ -231,7 +247,8 @@ def options(argv):
     test = actions.add_parser("test", help="run native numeric and gradient assertions")
     test.add_argument("source", type=Path)
     test.add_argument("--target",choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
-    test.add_argument("--model",type=Path,help="Bind a saved model to a numeric test at execution time")
+    test.add_argument("--model",type=Path,help="Bind a saved model to a numeric test or generation tool table")
+    test.add_argument("--row",help="Replay one tool table row by its reported ID (requires --case)")
     test.add_argument("--case", help="run one named test")
     test.add_argument("--text", action="store_true", help="show a human-readable report")
     for action in ("edit", "undo"):
@@ -267,9 +284,12 @@ def options(argv):
     export.add_argument("--out",type=Path,required=True)
     profile = actions.add_parser("profile",help="run a training recipe in fresh CPU f64 and f32 processes")
     profile.add_argument("source",type=Path)
-    profile.add_argument("--recipe")
+    subject = profile.add_mutually_exclusive_group()
+    subject.add_argument("--recipe")
+    subject.add_argument("--study", help="Profile a complete checkpoint study with --breakdown")
+    profile.add_argument("--breakdown", action="store_true", help="Measure exclusive CPU training phases and weight checks")
     profile.add_argument("--target", choices=("torch-cpu","stdlib-cpu"),default="torch-cpu")
-    profile.add_argument("--steps",type=int,help="maximum stdlib optimizer updates per run")
+    profile.add_argument("--steps",type=int,help="maximum updates for stdlib or for a CPU recipe with --breakdown")
     profile.add_argument("--repeats",type=int,help="independent measurements per stdlib gradient mode")
     tokenize = actions.add_parser("tokenize",help="inspect a text contract's exact token IDs and decoded bytes")
     tokenize.add_argument("source",type=Path)
@@ -368,16 +388,26 @@ def compiled_command(opt,reader,program,revision=None):
     if opt.action in ("run","train") and getattr(opt,"target",None)=="stdlib-cpu":
         from .portable import run
         return run(opt,reader,program)
+    if opt.action == "experiment":
+        from .experiment import experiment
+        return experiment(opt,reader,program)
     if opt.action == "benchmark":
         from .framework import benchmark
         return benchmark(reader,opt.case,opt.replay)
     from .authoring import initialized_inputs
-    from .runtime import bind, execute, select, train
+    from .runtime import WeightChecks, bind, execute, select, train
     for option in ("out", "model_out", "adapter_out", "checkpoint"):
         output = getattr(opt, option, None)
         if output and (output.resolve()==opt.source.resolve() or output.resolve() in reader.dependencies or output.resolve() in reader.assets):
             raise Fault("E-ARTIFACT", "Output would overwrite an imported AXL file.", path=str(output))
     if opt.action=="profile":
+        if opt.breakdown:
+            if opt.target != "torch-cpu" or opt.repeats is not None or (opt.steps is not None and (opt.steps < 1 or opt.study)):
+                raise Fault("E-USAGE", "Use --breakdown on torch-cpu; optional positive --steps applies to a recipe.")
+            from .profiling import breakdown
+            return breakdown(opt, reader, program)
+        if opt.study:
+            raise Fault("E-USAGE", "Use --breakdown to profile a study.")
         if opt.target == "stdlib-cpu":
             from .portable_profile import profile
             return profile(opt,reader)
@@ -408,11 +438,27 @@ def compiled_command(opt,reader,program,revision=None):
         if not selected.corpus:
             raise Fault("E-TEXT-STREAM","Choose a text training recipe.")
     if opt.action=="plan":
+        if opt.spec:
+            if opt.recipe or opt.stream_text:
+                raise Fault("E-USAGE","A model specification already binds its recipe. Use a separate schedule plan for data.")
+            if opt.spec not in reader.model_specs:
+                raise Fault("E-SPEC","Unknown model specification.",expected=list(reader.model_specs))
+            report = dict(reader.model_specs[opt.spec])
+            if opt.target:
+                from argparse import Namespace
+                from .targets import target_plan
+                target = target_plan(Namespace(recipe=report["recipe"],target=opt.target),reader)
+                report.update(target=target,passed=target["passed"])
+            return report
         if opt.target:
             from .targets import target_plan
-            return target_plan(opt,reader)
-        from .training_controls import plan_recipe
-        return plan_recipe(opt,reader)
+            report = target_plan(opt,reader)
+        else:
+            from .training_controls import plan_recipe
+            report = plan_recipe(opt,reader)
+        from .recipe import inheritance_report
+        report.update(inheritance_report(reader, report["recipe"]))
+        return report
     if opt.action=="probe":
         from .targets import read_target,target_plan
         if read_target(opt.target)[0]=="stdlib-cpu":
@@ -446,10 +492,12 @@ def compiled_command(opt,reader,program,revision=None):
         return upgrade_model(opt, reader)
     if opt.action == "test":
         if opt.target == "stdlib-cpu":
+            if opt.row is not None:
+                raise Fault("E-CAPABILITY","Tool-table generation requires torch-cpu.")
             from .portable_testing import run_cases
             return run_cases(reader, program, opt.case, opt.model)
         from .testing import run_cases
-        return run_cases(reader, program, opt.case, opt.model)
+        return run_cases(reader, program, opt.case, opt.model, opt.row)
     if opt.action=="check":
         if bool(opt.entry) != bool(opt.inputs):
             raise Fault("E-USAGE","Use --entry and --inputs together for shape checking.","cli")
@@ -462,11 +510,11 @@ def compiled_command(opt,reader,program,revision=None):
             return dict(status="checked",execution=dict(requested_device=reader.requested_device,device="cpu",precision=reader.precision),functions=len(program),models=list(reader.models),recipes=list(reader.recipes),
                         workflows=list(reader.workflows),tests=len(reader.tests))
         return {"status":"checked","entries":list(program),"tests":list(reader.tests),"generations":list(reader.generations),
-                "benchmarks":list(reader.benchmarks),"deployments":reader.deployments,"stacks":{
+                **({"studies":reader.studies} if reader.studies else {}),"benchmarks":list(reader.benchmarks),"deployments":reader.deployments,"stacks":{
                     f"{owner}.{prefix}":{k:t.name for k,t in reader.models[owner].fields if k in fields}
                     for (owner,prefix),fields in reader.stacks.items()},
                 "text_specs":list(reader.text_specs),"evaluations":list(reader.evaluations),"weight_imports":list(reader.weight_imports),
-                "comparisons":list(reader.comparisons),"corpora":list(reader.corpora),"adapters":list(reader.adapters),
+                "comparisons":list(reader.comparisons),"corpora":list(reader.corpora),"conversations":list(reader.conversations),"adapters":list(reader.adapters),
                 "merges":list(reader.merges),"suites":list(reader.suites),"behaviors":list(reader.behaviors),
                 "workflows":list(reader.workflows),
                 "imports":[str(p) for p in reader.dependencies],
@@ -479,7 +527,7 @@ def compiled_command(opt,reader,program,revision=None):
             return dict(run,source_matches_run=reader.source_digest()==run["source_digest"])
         from .inspection import inspect
         return dict(revision=revision, **inspect(opt, reader, program))
-    if opt.action not in ("build","generate","evaluate","compare","import-weights","export-weights","merge","workflow") and opt.entry not in program:
+    if opt.action not in ("study","build","generate","evaluate","compare","import-weights","export-weights","merge","workflow") and opt.entry not in program:
         raise Fault("E-ENTRY", f"Unknown entry point {opt.entry}.","bind",expected=list(program))
     if opt.action in ("train","fit"):
         from .recipe import selection
@@ -514,6 +562,9 @@ def compiled_command(opt,reader,program,revision=None):
     if opt.action == "verify":
         from .verification import verify
         return verify(opt, reader, program, torch, env)
+    if opt.action == "study":
+        from .checkpoint_study import run_study
+        return run_study(opt,reader,program,torch,env)
     if opt.action == "build":
         from .recipe import build
         return build(opt, reader, program, torch, env)
@@ -549,7 +600,9 @@ def compiled_command(opt,reader,program,revision=None):
         if any(p and p.resolve() == opt.model_out.resolve() for p in (opt.source, opt.inputs, opt.resume, opt.checkpoint)):
             raise Fault("E-ARTIFACT", "Choose a separate path for the inference model.", "train")
     start = restore(opt.resume,signature,leaves,torch) if opt.resume else 0
-    history = train(program,fn,args,leaves,opt.trainable,opt.observe_grad,opt.steps,opt.lr,start,torch,reader)
+    weight_checks = WeightChecks(leaf for name,leaf in leaves.items() if "." in name)
+    history = train(program,fn,args,leaves,opt.trainable,opt.observe_grad,opt.steps,opt.lr,start,torch,reader,
+                    weight_checks=weight_checks)
     if opt.checkpoint:
         parameters = {k:dict(shape=list(leaves[k].shape),data=leaves[k].detach().reshape(-1).tolist())
                       for k in opt.trainable}
@@ -610,7 +663,7 @@ def main(argv=None):
             print(render(result))
         else:
             print(json.dumps(result,allow_nan=False))
-        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build") and not result.get("passed",True) else 0
+        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate","study") and not result.get("passed",True) else 0
     except Fault as exc:
         data = exc.data
     except (OSError,ValueError,OverflowError,RuntimeError,RecursionError) as exc:

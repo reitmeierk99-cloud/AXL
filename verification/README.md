@@ -1,0 +1,10 @@
+# Reproduce the local-dependency suite
+
+From a fresh Git checkout with Docker installed, prepare the image once while connected. The image installs Python 3.12, Git and the PyTorch 2.7.1 CPU wheel. Then execute the tests with only the loopback network device. Git is used by the fresh-checkout archive test.
+
+```sh
+docker build -t axl-verify -f verification/Dockerfile .
+docker run --rm --network none -v "${PWD}:/src:ro" axl-verify sh -ec 'cp -a /src /tmp/checkout && cd /tmp/checkout && git config --global --add safe.directory /tmp/checkout && python verification/offline.py'
+```
+
+Use a normal checkout with its own .git directory. On PowerShell the same commands work with Docker Desktop in Linux-container mode. The private copy lets tests create temporary files and protects the checkout. Python socket attempts are denied and logged with the active test and traceback. The network namespace also isolates native subprocesses and interpreters run with site initialization disabled. Native connection attempts are isolated but are outside the Python audit log. The final JSON includes test counts, skips, failures, errors and recorded attempts. Optional vendor-reference tests use the separately declared qwen-text and qwen-reference extras and their local assets. Install these only for a separate optional verification run.

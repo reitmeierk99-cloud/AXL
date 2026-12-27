@@ -1,10 +1,12 @@
 import json
+import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 from axl.cli import command, environment, options
+from axl.dataset import load
 from axl.ir import Fault
 from axl.rows import PORTABLE_SAMPLER, TORCH_SAMPLER, portable_order
 
@@ -57,7 +59,15 @@ class RecipeParity(unittest.TestCase):
         out=self.root/"legacy-model.json"
         r=call("build",self.src,"--resume",baseline,"--model-out",out)
         self.assertEqual(r["sampler"],TORCH_SAMPLER)
-        self.assertEqual(json.loads(out.read_bytes())["sha256"],"72594a551cdf1132a5ee830a92dd4a8d49f5e21c9ce2418cc9899e1052b2c877")
+        golden = baseline.with_name("numeric-036-final.json")
+        expected = load(golden, "axl-model-2")
+        actual = load(out, "axl-model-2")
+        # The recorded Windows and Linux CPU builds differ by one ULP per weight.
+        expected_values = expected["parameters"]["p"]["w"].pop("data")
+        actual_values = actual["parameters"]["p"]["w"].pop("data")
+        self.assertEqual(actual, expected)
+        for observed, reference in zip(actual_values, expected_values, strict=True):
+            self.assertAlmostEqual(observed, reference, delta=math.ulp(reference))
 
     def test_probe_frozen_resume_and_file_guards(self):
         self.src.write_text(self.src.read_text().replace("w:Tensor","fixed:Tensor[2,1;f64] = ones, w:Tensor")

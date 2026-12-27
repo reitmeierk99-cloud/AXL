@@ -151,7 +151,7 @@ def prepare(name,config,model,reader,program,torch,env,*,trace=False,payload=Non
     slot = list(fn.params).index("tokens")
     eligible = torch.tensor(recipe.eligible(),dtype=torch.int64,device="cpu")
 
-    def complete(prompt):
+    def complete(prompt, *, until=None):
         if "\n" in prompt:
             raise Fault("E-PROMPT","Expected one line of UTF-8 text.","generate")
         history = ([] if recipe.bos is None else [recipe.bos])+recipe.encode(prompt)
@@ -186,6 +186,11 @@ def prepare(name,config,model,reader,program,torch,env,*,trace=False,payload=Non
                 if token==recipe.eos:
                     stop = "eos"
                     break
+                if until is not None:
+                    partial = recipe.decode_bytes(iter(generated)).decode("utf-8",errors="replace")
+                    if until(partial) is not None:
+                        stop = "tool_call"
+                        break
                 history.append(token)
         raw = recipe.decode_bytes(t for t in generated if t!=recipe.eos)
         try:
@@ -230,6 +235,8 @@ def generate(opt,reader,program,torch,env):
     adapter = load(opt.adapter,"axl-adapter-1") if opt.adapter else None
     complete,report = prepare(name,config,model,reader,program,torch,env,trace=opt.trace,adapter=adapter)
     if opt.evaluate:
+        if getattr(opt, "fixture", None):
+            raise Fault("E-USAGE","Use a tool table to evaluate fixture-backed generation.")
         if not opt.after:
             raise Fault("E-USAGE","Supply a nonempty --after delimiter for evaluation.","cli")
         matches = [r for r in reader.recipes.values() if config.text and r.text==config.text]
@@ -246,6 +253,9 @@ def generate(opt,reader,program,torch,env):
         if len(lines)!=1:
             raise Fault("E-PROMPT","Prompt file must contain one document.","generate")
         prompt = lines[0]
+    if getattr(opt,"replay",None) or getattr(opt,"fixture",None):
+        from .tool_execution import run_bound
+        return run_bound(opt,reader,complete,report,prompt)
     return dict(report,**complete(prompt))
 
 
@@ -307,6 +317,8 @@ def score_evaluation(source,name,case,reader,complete,meta,row_id=None,*,expecte
 
 
 def render(report):
+    if report.get("format") == "axl-tool-turn-1":
+        return json.dumps(report["transcript"], ensure_ascii=False, indent=2)
     lines = []
     if "rows" in report:
         lines.append(f"{report['correct']}/{report['total']} exact continuations through EOS")

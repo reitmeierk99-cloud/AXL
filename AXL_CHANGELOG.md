@@ -2,6 +2,8 @@
 
 This file is the chronological record of every change to the AXL language, written so that a future AI model can read and write AXL correctly without having seen the conversation that produced the change. Append new entries at the top of **Entries**. Never edit an old entry; correct it with a new one.
 
+**Checkout reconciliation (2026-12-27):** The November 30 documentation-only upload describes November 25–26 work whose matching source and tests are not present in either published branch. Its historical entries are preserved below; their reported verification is not independently reproduced in this checkout. Use [CAPABILITIES.md](CAPABILITIES.md), [AXL_REFERENCE.md](AXL_REFERENCE.md) and [RELEASE_STATUS.md](RELEASE_STATUS.md) for current supported scope. Do not treat the historical expression grammar or benchmark claims below as available code until the original changes are recovered and retested.
+
 ## How to write an entry
 
 Each entry records, in this order: the change in one line, the exact syntax, the semantics, pitfalls for an author, the files touched, and the verification status. Verification status uses exactly these labels:
@@ -9,9 +11,9 @@ Each entry records, in this order: the change in one line, the exact syntax, the
 - **Verified** — executed on the named backend, with the command and observed result.
 - **UNVERIFIED** — written but never executed. State why and what would verify it (AGENTS.md rule 2).
 
-## Current expression grammar (updated by each entry)
+## Historical expression grammar reported by November 25–26 work (not current checkout)
 
-Valid as of the latest entry below. This is what an author may write inside a function body.
+Reported by the historical entries below; do not use unimplemented expressions in the current checkout.
 
 | Form | Meaning | Notes |
 |---|---|---|
@@ -32,6 +34,17 @@ Valid as of the latest entry below. This is what an author may write inside a fu
 Known gaps an author will hit: no broadcasting other than a scalar or rank-zero tensor beside a tensor, no per-axis `mean`, no `max`, `sqrt`, `pow`, `where`, `gelu` or `log_softmax`, no comparison operators, no `if` or loops, and no scalar broadcast, division, negation, `exp`, `tanh` or `softmax` inside incremental decoding.
 
 ## Entries
+
+### 2026-12-27 — Capability snapshot and release reconciliation
+
+**Change.** No new AXL syntax. Added a machine-readable, human-auditable snapshot generated directly by the checkout's `axl capabilities` command.
+
+**Semantics.** `python -BS -m verification.capability_snapshot` fails if the checked-in snapshot is missing or stale. `--write` explicitly regenerates it. This is advertised static capability, not numerical or training evidence. A particular recipe still needs `plan`, `probe`, and acceptance tests.
+
+**Files touched.** `verification/capability_snapshot.py`, `tests/test_release_capabilities.py`, `CAPABILITIES.md`, README, reference, status, and this audit log.
+
+**Verified.** Python 3.12.16, Linux, site-packages disabled: `python -BS -m unittest -v tests.test_release_capabilities` passed both tests. The tests also reject a missing and stale snapshot and compare the generated JSON with the actual CLI. The November 25–26 reports remain historical, not verified current code.
+
 
 ### 2026-11-26 — Benchmark of the `stdlib-cpu` backend against other implementations (no language change)
 

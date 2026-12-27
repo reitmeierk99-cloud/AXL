@@ -1,0 +1,22 @@
+module inventory.release_test @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+
+// All interventions below occur in the training corpus.
+test seen for generation reply {
+    table shelf {
+        group digits tags [single] wording stock args [("A2"),("C4")] results [0,3,8]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group quantities tags [multi] wording stock args [("A2"),("C4")] results [34,48]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group phrases tags [variation] wording count args [("A2"),("C4")] results [3,8]
+            prompt "Count of {arg.sku}?" expect " answer {result}"
+        group errors tags [missing] wording stock args [("A2"),("C4"),("X1"),("Y2")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+        group definitions tags [direct] wording definition direct
+            prompt ["What does SKU mean?","SKU definition?","What is the meaning of SKU?","What does SKU stand for?"] expect " answer stock keeping unit"
+    }
+}

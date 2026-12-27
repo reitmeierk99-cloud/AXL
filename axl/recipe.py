@@ -1,5 +1,5 @@
 """Checked model training declarations for the local CPU authoring profile."""
-from dataclasses import dataclass
+from dataclasses import dataclass, fields as dataclass_fields
 import math
 from pathlib import Path
 from types import SimpleNamespace
@@ -50,6 +50,63 @@ class Training:
     groups: tuple = ()
     portable_text: object = None
     fields: dict | None = None
+    objective: tuple | None = None
+    turn_tables: dict | None = None
+
+
+def inherit_fields(base, overrides):
+    inherited = base.copy()
+    if "dataset" in overrides and "corpus" in base:
+        for key in ("corpus", "mix", "validation", "turn_tables", "objective", "text",
+                    "context", "tokenizer", "documents", "padding", "fields"):
+            inherited.pop(key, None)
+    if "corpus" in overrides and "dataset" in base:
+        inherited.pop("dataset")
+        inherited.pop("fields", None)
+    tables = dict(inherited.get("turn_tables", {}))
+    for key in ("corpus", "validation"):
+        if key in overrides:
+            tables.pop(key, None)
+    if "corpus" in overrides:
+        inherited.pop("mix", None)
+    tables.update(overrides.get("turn_tables", {}))
+    initialization = {"parameters", "use_native", "from_weights", "from_model"}
+    if initialization & overrides.keys():
+        for key in initialization:
+            inherited.pop(key, None)
+    text_options = {"text", "context", "tokenizer", "documents", "padding"}
+    if "text" in overrides or ("text" in inherited and text_options & overrides.keys()):
+        for key in text_options:
+            inherited.pop(key, None)
+    if "optimizer" in overrides and overrides["optimizer"] != base.get("optimizer", "sgd"):
+        for key in ("momentum", "beta1", "beta2", "epsilon", "weight_decay"):
+            inherited.pop(key, None)
+    fields = inherited | overrides
+    fields.pop("turn_tables", None)
+    if tables:
+        fields["turn_tables"] = tables
+    return fields
+
+
+def public_fields(recipe):
+    derived = {"mix", "turn_tables", "use_native", "portable_text"}
+    visible = {f.name: getattr(recipe, f.name) for f in dataclass_fields(recipe) if f.name not in derived}
+    if recipe.use_native:
+        visible["parameters"] = "native"
+    if recipe.objective:
+        visible["objective"] = recipe.objective[0]
+    return visible
+
+
+def inheritance_report(reader, name):
+    if name not in reader.recipe_parents:
+        return {}
+    parent = reader.recipe_parents[name]
+    base = public_fields(reader.recipes[parent])
+    resolved = public_fields(reader.recipes[name])
+    differences = {k: {"before": base[k], "after": resolved[k]}
+                   for k in sorted(resolved) if base[k] != resolved[k]}
+    return dict(extends=parent, differences=differences)
 
 
 def parameter_types(fn):
@@ -110,6 +167,10 @@ def validate(recipe, functions):
     if fn is None or fn.result not in (None, ()):
         raise Fault("E-RECIPE", "loss must name a preceding scalar or rank-zero function.")
     validate_batch_types(fn, model_roots(fn))
+    if recipe.turn_tables and (not recipe.objective or any(t["tool"]!=recipe.objective[0] for t in recipe.turn_tables.values())):
+        raise Fault("E-OBJECTIVE","Use the declared corpus tool in the conversation objective.")
+    if recipe.objective and (not recipe.corpus or recipe.tokenizer!="utf8_bytes" or recipe.fields):
+        raise Fault("E-OBJECTIVE","Tool conversations require a UTF-8 byte corpus with structured JSONL rows.")
     if recipe.fields is not None:
         expected = {"document"} if recipe.corpus else {"id"} | (fn.params.keys()-model_roots(fn).keys())
         if set(recipe.fields)!=expected:
@@ -151,7 +212,8 @@ def build(opt, reader, program, torch, env):
         raise Fault("E-USAGE","Use --adapter-out for an adapter recipe and --model-out for full weights.")
     model = (opt.adapter_out or Path(f"{name}.adapter.json")) if recipe.adapter else (opt.model_out or Path(f"{name}.model.json"))
     observer = getattr(opt,"probe_observer",None)
-    if observer:
+    study = getattr(opt,"checkpoint_study",None)
+    if observer or study:
         model = None
     from .authoring import resolved_initializers
     path = recipe.dataset or recipe.parameters
@@ -169,7 +231,7 @@ def build(opt, reader, program, torch, env):
                              metric=recipe.metric,controls=recipe,max_batches=getattr(opt,"max_batches",None),
                              stream_text=getattr(opt,"stream_text",False),
                              capture_history=False,trace_updates=getattr(opt,"trace_updates",False),
-                             audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer)
+                             audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer,checkpoint_study=study)
     if recipe.from_weights:
         from tempfile import TemporaryDirectory
         from .weight_import import import_weights
@@ -189,7 +251,7 @@ def build(opt, reader, program, torch, env):
             result = fit(config,reader,program,torch,env)
     else:
         result = fit(config, reader, program, torch, env)
-    if observer:
+    if observer or study:
         return result
     result.pop("steps")
     key = "adapter" if recipe.adapter else "model"

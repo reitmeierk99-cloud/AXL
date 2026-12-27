@@ -154,6 +154,8 @@ def reduction(fn):
 
 @contextmanager
 def window_store(source,recipe):
+    if getattr(recipe,"objective",None):
+        raise Fault("E-CAPABILITY","Structured tool-turn masks currently require in-memory text windows.")
     try:
         with _window_store(source,recipe) as store:
             yield store

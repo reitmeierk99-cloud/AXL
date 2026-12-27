@@ -268,6 +268,10 @@ def parse_test(reader):
         if policy not in reader.generations:
             raise Fault("E-GENERATION",f"Declare generation {policy} first.")
         reader.take("{")
+        if reader.accept("table"):
+            from .tool_tables import parse_table
+            parse_table(reader, name, policy, offset)
+            return
         reader.take("prompt")
         prompt = string(reader)
         reader.take("expect")
@@ -378,7 +382,10 @@ def compare(actual, expected, ins, reader, definition, torch):
                     actual=actual[idx].item(), expected=expected[idx].item(), mismatches=flat.sum().item())
 
 
-def run_cases(reader, program, selected, model=None):
+def run_cases(reader, program, selected, model=None, row=None):
+    from .tool_tables import ToolTable, assess
+    if row is not None and not isinstance(reader.tests.get(selected), ToolTable):
+        raise Fault('E-USAGE','Select one tool table with --case to replay a row.')
     from .cli import digest
     from .identity import Graph
     if selected is not None and selected not in reader.tests:
@@ -401,6 +408,10 @@ def run_cases(reader, program, selected, model=None):
         item = dict(name=case.name, entry=case.entry.name, assertions=checks, case_id=graph.cases[case.name],
                     entry_id=graph.entries[case.entry.name])
         try:
+            if isinstance(case, ToolTable):
+                item.update(assess(case, reader, program, model, torch, env, row))
+                results.append(item)
+                continue
             if model is not None and (not isinstance(case, Case) or case.corpus or not any(isinstance(t,Record) for t in case.entry.params.values())):
                 raise Fault("E-USAGE","Choose a numeric test with model parameters for --model.")
             if isinstance(case, ParityCase):
@@ -562,6 +573,11 @@ def render(report):
     lines = []
     for case in report["tests"]:
         lines.append(f"{'PASS' if case['passed'] else 'FAIL'} {case['name']} ({case['entry']})")
+        if "total_rows" in case:
+            lines.append(f"  {case['passed_rows']}/{case['total_rows']} rows passed")
+            for row in case["rows"]:
+                if not row["passed"]:
+                    lines.append(f"  {row['row']} failed at {row['failed_stage']}")
         for score in case.get("scores",[]):
             lines.append(f"  {score['correct']}/{score['total']} {score['unit']} correct")
         records = case["assertions"] + ([case["error"]] if "error" in case else [])

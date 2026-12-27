@@ -1,10 +1,16 @@
 # AXL
 
-AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation version documented here is **0.41.0**. Programs use the source-language tag `@v0_2`.
+AXL is an AI-primary, human-auditable language for defining, building, training and inspecting models. Model and training logic live in `.axl` source. The implementation baseline is **0.41.0**. This 0.42 integration candidate combines the published inventory work with the main-branch documentation history. It is not a released 0.42 runtime. Programs use the source-language tag `@v0_2`.
 
 ## Start here
 
 **Writing AXL in a fresh checkout?** Start with [Write your first AXL program](AUTHORING.md). It includes the complete syntax, input data, expected values, and a code edit you can check. The [runtime source](axl), [examples](examples), and [tests](tests) are included in this repository.
+
+For a tool-using model, the [inventory example and replay guide](examples/inventory-spec/TOOL_TESTS.md) show how to bind local stock values, inspect a model-generated call and score a table of expected answers in AXL.
+
+The [tool-conversation training project](examples/inventory-spec/tool-training/README.md) shows how to score assistant tokens, schedule development tests and keep the earliest qualifying checkpoint for a separate final test.
+
+To generate training data from AXL source and require separate pass rates for each behavior, use the [capability-based inventory project](examples/inventory-spec/capabilities/README.md).
 
 ## Run one model
 
@@ -37,6 +43,7 @@ The [portable XOR walkthrough](PORTABLE_XOR.md) shows how to train the same clas
 ## Project guides
 
 - [Runtime quickstart](Runtime-Quickstart.md) covers installation, the first program, numeric training and disk-backed text training.
+- [Generated runtime capability snapshot](CAPABILITIES.md) is checked against the actual CLI. [Integration status](RELEASE_STATUS.md) distinguishes available code from historical reports.
 - [Implemented language reference](AXL_REFERENCE.md) describes working syntax, backend coverage and the runtime paths of fixtures and tests.
 - [Contributor and AI handoff](AGENTS.md) explains how to resume work. The [roadmap](AXL_Roadmap.md) lists open engineering work and its acceptance criteria.
 - [Deployment contracts](CONTRACTS.md) and [measured release results](TEST_RESULTS.json) describe what was verified.

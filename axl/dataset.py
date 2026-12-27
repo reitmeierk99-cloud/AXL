@@ -8,7 +8,8 @@ from .cli import checkpoint_write, digest
 from .ir import Fault, Record, IndexTensor
 from .identity import Graph
 from .weight_store import PackedTensor
-from .runtime import bind, execute, select, tensor, train, input_shape
+from .phase_profile import finite, phase
+from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape
 
 
 def read_json(path):
@@ -59,17 +60,18 @@ def model_roots(fn):
 
 
 def export_model(path, reader, fn, arguments, env, step, *, text_spec=None,lineage=None,inherited_text=None,origin=None):
-    roots = model_roots(fn)
-    if text_spec is None and inherited_text is None and origin is None:
-        contracts = {reader.text_specs[r.text] for r in reader.recipes.values() if r.text and r.loss==fn.name}
-        if len(contracts)>1:
-            raise Fault("E-TEXT-CONTRACT","Select the intended text recipe with build before exporting.")
-        text_spec = next(iter(contracts),None)
-    save(path, "axl-model-2", dict(source=reader.source_digest(), identity=Graph(reader).contract(roots),
-         environment=env, roots=roots, parameters={n: encode_tree(arguments[n]) for n in roots}, step=step,
-         **({"text_contract":text_spec.contract()} if text_spec is not None else
-            {"text_contract":inherited_text} if inherited_text is not None else {}),
-         **({"lineage":lineage} if lineage is not None else {}),**({"origin":origin} if origin is not None else {})))
+    with phase("checkpoint_io"):
+        roots = model_roots(fn)
+        if text_spec is None and inherited_text is None and origin is None:
+            contracts = {reader.text_specs[r.text] for r in reader.recipes.values() if r.text and r.loss==fn.name}
+            if len(contracts)>1:
+                raise Fault("E-TEXT-CONTRACT","Select the intended text recipe with build before exporting.")
+            text_spec = next(iter(contracts),None)
+        save(path, "axl-model-2", dict(source=reader.source_digest(), identity=Graph(reader).contract(roots),
+             environment=env, roots=roots, parameters={n: encode_tree(arguments[n]) for n in roots}, step=step,
+             **({"text_contract":text_spec.contract()} if text_spec is not None else
+                {"text_contract":inherited_text} if inherited_text is not None else {}),
+             **({"lineage":lineage} if lineage is not None else {}),**({"origin":origin} if origin is not None else {})))
 
 
 def validate_batch_types(fn, roots):
@@ -145,7 +147,10 @@ def read_dataset(opt, fn, roots, torch, starting=None):
     supplied = starting if starting is not None else getattr(opt,"initializers",None)
     if getattr(opt,"text_recipe",None) is not None:
         from .corpus import read_corpora
-        raw_train,raw_valid,paths = read_corpora(opt.source,opt.text_recipe)
+        study = getattr(opt,"checkpoint_study",None)
+        raw_train,raw_valid,paths = read_corpora(opt.source,opt.text_recipe,
+            exposure=study.exposure if study else None, reserved_prompts=study.final_prompts if study else (),
+            development_prompts=study.development_prompts if study else ())
         params = read_json(opt.dataset) if opt.dataset is not None else supplied
         if not isinstance(params,dict) or params.keys()!=roots.keys():
             raise Fault("E-DATASET","Supply exactly the model parameter records in the initialization file.","bind")
@@ -201,6 +206,7 @@ def restore_tensors(raw, live, torch):
 
 class AdamW:
     def __init__(self,settings,params,names,torch):
+        self.torch = torch
         self.beta1,self.beta2,self.epsilon,self.decay = settings
         self.moments = {key:{n:torch.zeros_like(params[n]) for n in names} for key in ("first","second")}
 
@@ -209,7 +215,7 @@ class AdamW:
         square = self.moments["second"][name]
         mean.lerp_(grad,1-self.beta1)
         square.mul_(self.beta2).addcmul_(grad,grad,value=1-self.beta2)
-        if not mean.isfinite().all().item() or not square.isfinite().all().item():
+        if not finite(mean, self.torch) or not finite(square, self.torch):
             raise Fault("E-NUMERIC",f"Nonfinite AdamW state for {name}.","train")
         denom = square.sqrt().div_(math.sqrt(1-self.beta2**step)).add_(self.epsilon)
         param.mul_(1-lr*self.decay).addcdiv_(mean,denom,value=-lr/(1-self.beta1**step))
@@ -327,6 +333,9 @@ def _fit(opt, reader, program, torch, env, store):
     from .recipe import group_rates
     rates = group_rates(controls,opt.trainable) if controls else {}
     schedule = Schedule.resolve(count,opt,controls)
+    study = getattr(opt,"checkpoint_study",None)
+    if study and study.updates[-1] > schedule.total:
+        raise Fault("E-STUDY","Requested checkpoint exceeds the recipe update budget.",actual=study.updates[-1],expected=schedule.total)
     batches = schedule.batches
     clip = getattr(controls,"clip_norm",None)
     every = getattr(controls,"eval_every",1)
@@ -358,8 +367,8 @@ def _fit(opt, reader, program, torch, env, store):
             restore_tensors(state.get("gradient_sums"),pending.sums,torch)
     stop = schedule.total if opt.max_steps is None else min(schedule.total,step+opt.max_steps)
     batch_stop = opt.epochs*batches if max_batches is None else min(seen+max_batches,opt.epochs*batches)
-    def checkpoint():
-        save(opt.checkpoint,"axl-fit-1",dict(signature=signature,step=step,next=cursor(seen),microbatches=seen,
+    def checkpoint(path=None):
+        save(path or opt.checkpoint,"axl-fit-1",dict(signature=signature,step=step,next=cursor(seen),microbatches=seen,
              parameters={n:encode_tensor(v) for n,v in params.items()},
              velocity={n:encode_tensor(v) for n,v in velocity.items()},
              **({"moments":adamw.snapshot()} if adamw else {}),
@@ -372,6 +381,7 @@ def _fit(opt, reader, program, torch, env, store):
     if audit and (sharded or schedule.accumulate!=1 or clip is not None):
         raise Fault("E-CAPABILITY","Update auditing requires unsharded batches without accumulation or clipping.")
     initial_seen = seen
+    weight_checks = WeightChecks(params.values())
     observer = getattr(opt,"probe_observer",None)
     if observer:
         observed = {n:v for n,v in data.leaves.items() if n.split(".")[0] in roots} | params
@@ -412,9 +422,17 @@ def _fit(opt, reader, program, torch, env, store):
         result, = train(program, fn, args, params, opt.trainable, [], 1, rate, step, torch,
                         reader, momentum=opt.momentum, velocity=velocity,adamw=adamw,report_gradients=audit,
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
-                        lr_scales=rates)
+                        lr_scales=rates,weight_checks=weight_checks)
+        if study and study.exposure.active:
+            study.exposure.observe(indices.tolist())
         if flush:
             step += 1
+            if study and step in study.updates:
+                path = study.checkpoint_path(step)
+                export_model(path,reader,fn,data.args,env,step,text_spec=spec,lineage=lineage,
+                             inherited_text=parent.get("text_contract") if parent else None)
+                if study.evaluate_step(step,path):
+                    checkpoint(study.folder/"selected.axlc")
             if observer:
                 return observer.finish(observed,step,result)
             if audit:
@@ -430,7 +448,7 @@ def _fit(opt, reader, program, torch, env, store):
             history.append(dict(step=step, epoch=epoch + 1, ids=[data.ids[i] for i in indices.tolist()],
                                 loss=result["loss"], after=result["after"]))
         if end_epoch and ((epoch+1)%every==0 or epoch+1==opt.epochs):
-            with torch.no_grad():
+            with torch.no_grad(), phase("evaluation"):
                 def measure(entry,split,counts=None):
                     if store:
                         return split.measure(entry,program,reader,torch,opt.batch_size,effective_args,counts)

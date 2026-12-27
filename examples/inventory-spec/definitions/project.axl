@@ -1,0 +1,28 @@
+module inventory.release_test @v0_2
+import "../tool-training/model.axl"
+
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+conversations definitions for lookup_stock {
+    group known tags [direct] wording definition direct
+        prompt ["What does SKU mean?","SKU definition?","What is the meaning of SKU?","What does SKU stand for?"] expect " answer stock keeping unit"
+}
+conversations validation_rows for lookup_stock {
+    group validation tags [direct] wording definition direct
+        prompt "Define SKU." expect " answer stock keeping unit"
+}
+training seed17 {
+    corpus definitions validation validation_rows parameters native text stock_bytes
+    objective tool_turns(lookup_stock)
+    loss loss trainable [p.*] optimizer adamw weight_decay 0 lr 0.001
+    batch_size 2 epochs 402 seed 17
+}
+training seed29 extends seed17 { seed 29 }
+
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 32 }
+fixture shelf for lookup_stock { missing unknown_sku }
+test transfer for generation reply {
+    table shelf {
+        group development tags [direct] wording definition direct
+            prompt ["SKU meaning?","Meaning of SKU?"] expect " answer stock keeping unit"
+    }
+}

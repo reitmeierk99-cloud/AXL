@@ -112,6 +112,9 @@ def inspect(opt, reader, program):
     report["suites"] = {n:asdict(s) for n,s in reader.suites.items()}
     report["behaviors"] = {n:asdict(b) for n,b in reader.behaviors.items()}
     report["workflows"] = {n:[asdict(s) for s in stages] for n,stages in reader.workflows.items()}
+    if reader.studies:
+        report["studies"] = reader.studies
+    report["conversations"] = reader.conversations
     report["corpora"] = {n:[asdict(c) for c in parts] for n,parts in reader.corpora.items()}
     report.update(dimensions=reader.constants,dimension_rules=reader.dimension_rules)
     for name,recipe in reader.recipes.items():

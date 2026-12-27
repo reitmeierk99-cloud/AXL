@@ -1,0 +1,6 @@
+{"user":"Stock B4?","call":{"lookup_stock":{"sku":"B4"}},"result":0,"answer":" answer 0"}
+{"user":"Stock B4?","call":{"lookup_stock":{"sku":"B4"}},"result":2,"answer":" answer 2"}
+{"user":"Stock B4?","call":{"lookup_stock":{"sku":"B4"}},"result":5,"answer":" answer 5"}
+{"user":"Stock B4?","call":{"lookup_stock":{"sku":"B4"}},"result":7,"answer":" answer 7"}
+{"user":"Stock B4?","call":{"lookup_stock":{"sku":"B4"}},"result":9,"answer":" answer 9"}
+{"user":"Define SKU.","answer":" answer stock keeping unit"}

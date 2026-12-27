@@ -1,0 +1,15 @@
+module inventory.conversations @v0_2
+import "model.axl"
+tool lookup_stock(sku:string) -> i64 errors [unknown_sku]
+fixture shelf for lookup_stock { missing unknown_sku }
+generation reply for InventoryLM.forward { text stock_bytes strategy greedy max_new_tokens 24 }
+test limits for generation reply {
+    table shelf {
+        group two_digits tags [quantity] args [("C3")] results [12]
+            prompt "Stock {arg.sku}?" expect " answer {result}"
+        group reworded tags [wording] args [("C3")] results [8]
+            prompt "How many units of {arg.sku}?" expect " answer {result}"
+        group unknown tags [error] args [("ZZ")] errors [unknown_sku]
+            prompt "Stock {arg.sku}?" expect " answer unknown"
+    }
+}
