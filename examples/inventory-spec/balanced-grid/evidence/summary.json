@@ -1,0 +1,2037 @@
+{
+  "format": "axl-balanced-grid-study-1",
+  "protocol": "3ca3b4ac08f37f6c2faf35954ca125670239657e",
+  "archive_sha256": "974028183df281520f5b08ad6769782c2baff68a6c2bf544291591668fce9c6d",
+  "uncompressed_sha256": {
+    "init-0-order-17/grid_development.json": "12aadba2f05e8fc29e0122d2bcdbed56cc08306ac156a349b58a3e683ed9fc23",
+    "init-0-order-17/grid_transfer.json": "0d4ea829df45e1b69dc1278595b3b386f0b9a1b2bd82b1d5c414579d27272867",
+    "init-0-order-17/run.json": "144b407d2f950ed237ca5045aae7ec49f16fe0e7ef98e4b72e2f2ba683847667",
+    "init-0-order-29/grid_development.json": "dd61cd3b24f5161bc6c4eb1aca7da92889e3e2a624c160ee63d1a2bfd5bf35a8",
+    "init-0-order-29/grid_transfer.json": "808d009f183cdc716f5f1516d6a0996554aa98a00eba469462051f561bdde3c3",
+    "init-0-order-29/run.json": "70319b4732b7026fdc396bfc33ffacb7d4a48f325651b5e64602a6d8f325089b",
+    "init-0-order-43/grid_development.json": "56a5ba57ceeed416d2e9861baaf59786a41ae74cc8a40858bef82dc180771725",
+    "init-0-order-43/grid_transfer.json": "d1bf45436aa66c11ab1649a922086dddfffe91177947cf364126efd3fa0a5a6f",
+    "init-0-order-43/run.json": "15f5f28b166484872c29c1ae145af4312a240fb3edb3bb258264bc23816b6128",
+    "init-1000-order-17/grid_development.json": "16bc969d05770ba239fd0e5b0cbd7d497c4dbba4a71e1de5babd67b6e843f523",
+    "init-1000-order-17/grid_transfer.json": "1bedd8df04b93b57233183735bc9e2f318757ce49fbb605c1b835e7185577fae",
+    "init-1000-order-17/run.json": "ec56550f18d641608d7b44c111215c7e10e76d2f692d772148d9d1feba302127",
+    "init-1000-order-29/grid_development.json": "b0a9fdf1942160f933e0d9dc768f2226c6c1ea00e3f08d3e9d5ee8c5d27551d8",
+    "init-1000-order-29/grid_transfer.json": "21532ed61df3aa45860c05f110e9cf1c9de3ad0be420f71391df078e6c2fd99a",
+    "init-1000-order-29/run.json": "edda359527dfb233d081023b43fbafd4ad5b13fb60d419c1181deb9d60dec014",
+    "init-1000-order-43/grid_development.json": "b117d73cd29419eb158c0b992f15db4774557082bcc985f031b9dc6b5dbe704b",
+    "init-1000-order-43/grid_transfer.json": "bc6d3fccbd4a12381190483fadc35f46bf78e07ea85d614f4a1ecd0c385ae220",
+    "init-1000-order-43/run.json": "c91a8199e3eff416bb4d1e4aba888b7df1cd3d94fa9340d6c3792cd035cd9d45"
+  },
+  "runs": [
+    {
+      "init_offset": 0,
+      "order_seed": 17,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "9c3339e992e6a663b8334c4a5cd9aa3b3e71e78513c957b8848f9efa315eaaf3",
+      "model_source_sha256": "a1e1cc3461d37dfe3125fd77807d0fe1afed178753c3fae10cbf8a5df85dbfc4",
+      "model_file_sha256": "77e86a32f7792f8af9570bda01416b93a5f5bdf3c0ddd07060d2cde779519cea",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "b7ddeb403969876fcd89624f565f37bbe28988d6df58fe00fc2104436cf850ee",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 10,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 5,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 10,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 10,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 2,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 1,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 2,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 2,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 2,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "b7ddeb403969876fcd89624f565f37bbe28988d6df58fe00fc2104436cf850ee",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 6,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 3,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 6,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 6,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 6,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 16,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 8,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 16,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 16,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 4,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 2,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 4,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 4,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "init_offset": 0,
+      "order_seed": 29,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "7af286b4a798e1ff09dea26990ee86d1cd6e7f18fcf08591630714437ba1d7e5",
+      "model_source_sha256": "a1e1cc3461d37dfe3125fd77807d0fe1afed178753c3fae10cbf8a5df85dbfc4",
+      "model_file_sha256": "41faaf5669ecfdfaba809277c021555ea92abe2282250ebf880d445247ae5326",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "79228877c430eecaadaa82e6c57f7737db527f61670d8d31dd38f6693cd39cb2",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 0,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 0,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "79228877c430eecaadaa82e6c57f7737db527f61670d8d31dd38f6693cd39cb2",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 14,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 7,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 14,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 14,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 10,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 5,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 10,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 10,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 0,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 0,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "init_offset": 0,
+      "order_seed": 43,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "82a0ebfa79cdc9eb7cd79af38e5a0bacb466bd563fc3428320724786198d767e",
+      "model_source_sha256": "a1e1cc3461d37dfe3125fd77807d0fe1afed178753c3fae10cbf8a5df85dbfc4",
+      "model_file_sha256": "b06530917c428607b232d0cfa537b5e95405ed3b2ee978d77f0302a7b1bd2382",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "42207b0717d82a3a1bae26f0b32dc0885b433856e51a87811676f7dd04115b1c",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "7e565607afc796d095f05ecf3ea9d29bf1871a17a798e5390cbaf8c75ce5cf8b",
+          "model_digest": "42207b0717d82a3a1bae26f0b32dc0885b433856e51a87811676f7dd04115b1c",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 22,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 11,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 22,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 22,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "init_offset": 1000,
+      "order_seed": 17,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "9c3339e992e6a663b8334c4a5cd9aa3b3e71e78513c957b8848f9efa315eaaf3",
+      "model_source_sha256": "87690f962ad066c619a129a9235412ce0b6db80b812b431dfda8e5ecc08b2777",
+      "model_file_sha256": "269ca549af2b71b5db8d0b640702a1a135cb65d7e5800b5adfae1e771ef85f52",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "91ecc29cdc25ee832824c3a33b973fb06b7b2a7ba4a0a3cbfcec5f2668c5347d",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 0,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 0,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "91ecc29cdc25ee832824c3a33b973fb06b7b2a7ba4a0a3cbfcec5f2668c5347d",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 0,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 0,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 0,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 0,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "init_offset": 1000,
+      "order_seed": 29,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "7af286b4a798e1ff09dea26990ee86d1cd6e7f18fcf08591630714437ba1d7e5",
+      "model_source_sha256": "87690f962ad066c619a129a9235412ce0b6db80b812b431dfda8e5ecc08b2777",
+      "model_file_sha256": "99287e1440e46f42991c8034c7dcb8f682f8a24534da176d6901d5e408735694",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "9b98daa88a598c780602fc8303f4a151af5a1fff6a968832345ebee7d2045879",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "9b98daa88a598c780602fc8303f4a151af5a1fff6a968832345ebee7d2045879",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "init_offset": 1000,
+      "order_seed": 43,
+      "model_step": 216,
+      "rotation": 0,
+      "corpus_sha256": "82a0ebfa79cdc9eb7cd79af38e5a0bacb466bd563fc3428320724786198d767e",
+      "model_source_sha256": "87690f962ad066c619a129a9235412ce0b6db80b812b431dfda8e5ecc08b2777",
+      "model_file_sha256": "e308914b6d79ba55dd5fc5daad4bf36a048072075df05940a790ba67e859cc72",
+      "tokenizer": [
+        {
+          "text": "Stock K1?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            75,
+            49,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(K1)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            75,
+            49,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": "Stock P6?",
+          "ids": [
+            83,
+            116,
+            111,
+            99,
+            107,
+            32,
+            80,
+            54,
+            63
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        },
+        {
+          "text": " call lookup_stock(P6)",
+          "ids": [
+            32,
+            99,
+            97,
+            108,
+            108,
+            32,
+            108,
+            111,
+            111,
+            107,
+            117,
+            112,
+            95,
+            115,
+            116,
+            111,
+            99,
+            107,
+            40,
+            80,
+            54,
+            41
+          ],
+          "contract_sha256": "086d89239e925288e32aba86e16db0ca8553955da1dda6bb478bf7dfb3f2c55e"
+        }
+      ],
+      "fixture_control": {
+        "correct": true,
+        "wrong_sku_rejected": true
+      },
+      "reports": {
+        "grid_development": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "05be55c219bf2392adf212989ce0e769c5fb4fd3dcf80a1a1cbc5fd9c89f023b",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "development_stock": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            },
+            "development_count": {
+              "rows": {
+                "correct": 12,
+                "total": 12
+              },
+              "pairs": {
+                "correct": 6,
+                "total": 6
+              },
+              "tool_choice": {
+                "correct": 12,
+                "total": 12
+              },
+              "arguments": {
+                "correct": 12,
+                "total": 12
+              },
+              "answer_given_expected": {
+                "correct": 12,
+                "total": 12
+              },
+              "actual_tool_reply": {
+                "correct": 12,
+                "total": 12
+              }
+            }
+          }
+        },
+        "grid_transfer": {
+          "source_digest": "14a8d54414f3dd3cb4cc4111f37903bc0c87bd8a49977889aa7ee352526bb095",
+          "model_digest": "05be55c219bf2392adf212989ce0e769c5fb4fd3dcf80a1a1cbc5fd9c89f023b",
+          "environment": {
+            "torch": "2.7.1+cpu",
+            "python": "3.12.14",
+            "device": "cpu",
+            "dtype": "f64"
+          },
+          "metrics": {
+            "known_definition": {
+              "rows": {
+                "correct": 4,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 0
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 0
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 0
+              }
+            },
+            "familiar_stock": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "familiar_new_wording": {
+              "rows": {
+                "correct": 36,
+                "total": 36
+              },
+              "pairs": {
+                "correct": 18,
+                "total": 18
+              },
+              "tool_choice": {
+                "correct": 36,
+                "total": 36
+              },
+              "arguments": {
+                "correct": 36,
+                "total": 36
+              },
+              "answer_given_expected": {
+                "correct": 36,
+                "total": 36
+              },
+              "actual_tool_reply": {
+                "correct": 36,
+                "total": 36
+              }
+            },
+            "heldout_stock": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "heldout_new_wording": {
+              "rows": {
+                "correct": 24,
+                "total": 24
+              },
+              "pairs": {
+                "correct": 12,
+                "total": 12
+              },
+              "tool_choice": {
+                "correct": 24,
+                "total": 24
+              },
+              "arguments": {
+                "correct": 24,
+                "total": 24
+              },
+              "answer_given_expected": {
+                "correct": 24,
+                "total": 24
+              },
+              "actual_tool_reply": {
+                "correct": 24,
+                "total": 24
+              }
+            },
+            "new_digit": {
+              "rows": {
+                "correct": 0,
+                "total": 4
+              },
+              "pairs": {
+                "correct": 0,
+                "total": 2
+              },
+              "tool_choice": {
+                "correct": 4,
+                "total": 4
+              },
+              "arguments": {
+                "correct": 0,
+                "total": 4
+              },
+              "answer_given_expected": {
+                "correct": 4,
+                "total": 4
+              },
+              "actual_tool_reply": {
+                "correct": 0,
+                "total": 4
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

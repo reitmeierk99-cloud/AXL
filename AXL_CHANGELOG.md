@@ -35,6 +35,33 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-27 — Balanced 6×6 SKU composition study (no language change)
+
+**Change.** Added a fixed 216-update, 18-train/6-development/12-held-out
+pair protocol with two Xavier initializations crossed with three
+training-order seeds. Models, training objectives and test tables use AXL;
+Python orchestrates trials, constructs the balanced input order and records
+replay evidence.
+
+**Semantics.** No syntax change. The actual byte-token factorization,
+pair-level denominator, separate wording/new-symbol cells and strict typed
+wrong-SKU fixture negative control are checked before training. All six
+endpoints were evaluated without selecting or tuning on held-out rows.
+
+**Files touched.** `examples/inventory-spec/balanced-grid/`,
+`verification/inventory_balanced_grid.py`,
+`tests/test_inventory_balanced_grid.py`.
+
+**Verified.** Python 3.12.14/PyTorch 2.7.1+cpu, six crossed runs;
+two of six passed all known-symbol pairs across both wordings, worst
+held-out pair score 0/12, all four definitions retained in each, new digit
+0/2 in all. Teacher-forced expected result score is distinct from actual
+tool reply. Full protocol regression 307 run, 303 passed, four optional
+skips; no observed Python socket attempts (not OS isolation).
+See [complete results](examples/inventory-spec/balanced-grid/RESULTS.md).
+No release qualification or raw model upload.
+
+
 ### 2026-12-27 — Crossed-SKU transfer trial (no language change)
 
 **Change.** Added a preregistered, two-seed 192-update test of composition
