@@ -1,0 +1,99 @@
+{
+  "seed": 17,
+  "model_step": 192,
+  "corpus_sha256": "5b77fb6064d2ac4c4eef186fb437a575a2c5adee24c2fae6682f88979a5b0004",
+  "source_digest": "ed575e58f4202c0e65c42664f5bd187464f6ac81f0d4e806d9b1b7a4823ad170",
+  "model_digest": "3f69baaf5f70f2f2e7443c8ff9770baac76afb5c1d9c8e82b70e2133a44f3920",
+  "environment": {
+    "torch": "2.7.1+cpu",
+    "python": "3.12.14",
+    "device": "cpu",
+    "dtype": "f64"
+  },
+  "coverage": {
+    "known_definition": {
+      "total": 4,
+      "passed": 4
+    },
+    "control": {
+      "total": 12,
+      "passed": 10
+    },
+    "held_out_pair": {
+      "total": 6,
+      "passed": 2
+    },
+    "new_digit": {
+      "total": 4,
+      "passed": 0
+    }
+  },
+  "definitions": {
+    "What does SKU stand for?": 48,
+    "SKU definition?": 48,
+    "What is the meaning of SKU?": 48,
+    "What does SKU mean?": 48
+  },
+  "lookup_exposures": [
+    {
+      "sku": "A2",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "A2",
+      "value": 8,
+      "visits": 16
+    },
+    {
+      "sku": "A3",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "A3",
+      "value": 8,
+      "visits": 16
+    },
+    {
+      "sku": "B1",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "B1",
+      "value": 8,
+      "visits": 16
+    },
+    {
+      "sku": "B3",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "B3",
+      "value": 8,
+      "visits": 16
+    },
+    {
+      "sku": "C1",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "C1",
+      "value": 8,
+      "visits": 16
+    },
+    {
+      "sku": "C2",
+      "value": 0,
+      "visits": 16
+    },
+    {
+      "sku": "C2",
+      "value": 8,
+      "visits": 16
+    }
+  ]
+}

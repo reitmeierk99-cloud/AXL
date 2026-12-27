@@ -35,6 +35,28 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-27 — Crossed-SKU transfer trial (no language change)
+
+**Change.** Added a preregistered, two-seed 192-update test of composition
+with six training letter-digit pairs and three held-out pairs. The model,
+loss, test table and training recipe remain AXL. Python only generates the
+balanced input order and invokes the CLI.
+
+**Semantics.** No syntax change. Alternating minibatches, fixed exposures,
+fresh-process scoring, no checkpoint selection or reuse of the earlier
+sealed release acceptance rows.
+
+**Files touched.** `examples/inventory-spec/recombination/`,
+`verification/inventory_recombination.py`,
+`tests/test_inventory_recombination.py`.
+
+**Verified.** Python 3.12.14, PyTorch 2.7.1+cpu, CPU f64, 192 updates per seed.
+Both retained 4/4 known definitions; held-out pairs 2/6 and 6/6, new digit
+0/4 both. Complete receipts and per-row traces are in
+[the study results](examples/inventory-spec/recombination/RESULTS.md).
+This is a measured research result; no model qualification claimed.
+
+
 ### 2026-12-27 — Capability snapshot and release reconciliation
 
 **Change.** No new AXL syntax. Added a machine-readable, human-auditable snapshot generated directly by the checkout's `axl capabilities` command.
