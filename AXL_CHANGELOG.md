@@ -35,6 +35,53 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Scoped execution placement and restore prevalidation
+
+**Change.** Centralize the actual numeric execution device independently
+of source intent and precision; validate checkpoint maps before copying
+and exercise a nonzero frozen parameter. Only CPU execution is enabled.
+
+**Syntax.** No changes to AXL source syntax, command targets, capability
+declarations, or checkpoint/model formats. Existing CPU fallback remains
+explicit. The internal placement scope only accepts `cpu`; unsupported
+device requests fail with `E-BACKEND`.
+
+**Semantics and pitfalls.** JSON binding, initializer output, constants,
+prebound validation and the environment report use the explicit placement.
+The initial seed/draw stays CPU f64, and the CPU sampler remains i64.
+Row gathering validates the sampler and data devices without implicit
+migration. Direct-trainer and recipe restore share destination validation
+and check all shapes/JSON numeric values in a map before copying any
+leaf. This prevents partial changes due to a later malformed saved shape
+or value; it does not make I/O/allocation failures or multiple maps
+transactional. Packed, text and adapter execution are not qualified for
+other devices. The companion synthetic nonzero frozen-bias test confirms
+forward effect, exact preservation through training and fresh resume,
+and absence of gradient/rate/optimizer slots; the complete weight audit
+still includes the frozen value.
+
+**Files.** `axl/runtime.py`, `axl/cli.py`, `axl/dataset.py`,
+`tests/test_execution_placement.py`,
+[Execution placement](design/Execution_Placement.md), CUDA preflight design.
+
+**Verified — torch-cpu.** Python 3.12.14, PyTorch 2.7.1+cpu. Six
+initial red tests (including three concrete restore regressions)
+and seven final focused tests passed. The frozen ones test confirms
+a changed initial forward output versus zero, sixteen ones in the model
+and checkpoint after the update/resume, no gradient/rate/moment slot,
+and exact two-step model/checkpoint envelopes versus resume.
+`python -B -m verification.cpu_placement_receipt NEW_OUTPUT_DIRECTORY`
+matched the original f32/f64 same-host receipt exactly
+(SHA-256 `22d11a936b788278f75bdfac9970f37378a5c6aed4767338251ba3d6c48b60da`).
+Full `python -B -m unittest discover -s tests -v`: 338 tests,
+334 passed, four optional Qwen skips, zero errors or failures,
+277.577 seconds. Python socket audit recorded no attempts, not proof
+of OS-level network isolation.
+
+**UNVERIFIED — CUDA.** Still requires actual synchronized execution,
+matched local CPU FP32 control, frozen nonzero leaf and fresh-process
+resume on each individually selected GPU. No device was available.
+
 ### 2026-12-28 — Explicit CPU placement and fixed-precision training control
 
 **Change.** Harden existing CPU allocation and checkpoint restore paths in

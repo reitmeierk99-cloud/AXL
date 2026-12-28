@@ -59,8 +59,9 @@ CUDA numerical comparison, not the stdlib f64 classifier artifact.
 
 ## Next implementation and actual device gates
 
-1. Isolate an explicit execution device in the runtime, never as a global
-   mutable default. Audit all allocation/bind paths (inputs, labels, constants,
+1. The [CPU-only execution placement scope](Execution_Placement.md)
+   is now isolated from precision and source intent. Continue the audit
+   of allocation/bind paths (inputs, labels, constants,
    weights, loaded checkpoints, optimizer moments/gradients, temporary
    attention tensors, packed weights and inference state). Carry device
    identity in artifacts and reject incompatible replay without migrating

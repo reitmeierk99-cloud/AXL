@@ -9,7 +9,7 @@ from .ir import Fault, Record, IndexTensor
 from .identity import Graph
 from .weight_store import PackedTensor
 from .phase_profile import finite, phase
-from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape, float_dtype
+from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape, float_dtype, execution_device, gather_rows
 
 
 def read_json(path):
@@ -201,15 +201,17 @@ def restore_tensors(raw, live, torch):
     # must never implicitly cast or move a prebound parameter or optimizer leaf.
     expected = float_dtype(torch)
     for name, current in live.items():
-        if current.device.type != "cpu" or current.dtype != expected:
-            raise Fault("E-CHECKPOINT", "Incompatible CPU restore destination.", "resume",
-                        parameter=name, expected_device="cpu", actual_device=str(current.device),
+        if str(current.device) != execution_device() or current.dtype != expected:
+            raise Fault("E-CHECKPOINT", "Incompatible restore destination.", "resume",
+                        parameter=name, expected_device=execution_device(), actual_device=str(current.device),
                         expected_dtype=str(expected), actual_dtype=str(current.dtype))
+    # Prevalidate serialized shapes and numeric values without materializing a
+    # second full set of weights. Copy failures (e.g. I/O) are not transactional.
     for name, current in live.items():
-        saved = tensor(raw[name], torch)
-        if saved.shape != current.shape:
+        if input_shape(raw[name]) != tuple(current.shape):
             raise Fault("E-CHECKPOINT", f"Wrong saved shape for {name}.", "resume")
-        current.copy_(saved)
+    for name, current in live.items():
+        current.copy_(tensor(raw[name], torch, shape=tuple(current.shape)))
 
 
 class AdamW:
@@ -413,7 +415,7 @@ def _fit(opt, reader, program, torch, env, store):
             args = data.batch(offset,rows)
         else:
             indices = order[offset:offset + rows]
-            args = [value if name in roots else value.index_select(0, indices) for name, value in data.args.items()]
+            args = [value if name in roots else gather_rows(value, indices, torch) for name, value in data.args.items()]
         seen += 1
         end_epoch = seen%batches==0
         flush = end_epoch or (seen%batches)%schedule.accumulate==0

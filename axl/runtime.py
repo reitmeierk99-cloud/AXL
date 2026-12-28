@@ -7,6 +7,36 @@ from .phase_profile import active, finite as finite_tensor, phase
 from .ir import Fault, OPS, Record, IndexTensor, parameter_axes
 
 precision = ContextVar("axl_precision", default="f64")
+_placement = ContextVar("axl_placement", default="cpu")
+
+
+def execution_device():
+    """Actual execution placement, independent of source intent and precision."""
+    return _placement.get()
+
+
+@contextmanager
+def execution_placement(device):
+    """Only the verified CPU device is currently available for model execution."""
+    if device != "cpu":
+        raise Fault("E-BACKEND", "Execution device is not supported.", "load",
+                    requested_device=device, supported_devices=["cpu"])
+    token = _placement.set(device)
+    try:
+        yield
+    finally:
+        _placement.reset(token)
+
+
+def gather_rows(value, indices, torch):
+    """The sampler owns CPU i64 indices. Check the explicit gather boundary."""
+    if indices.dtype != torch.int64 or str(indices.device) != "cpu" or indices.ndim != 1:
+        raise Fault("E-DTYPE", "Expected a one-dimensional CPU i64 sample order.", "bind")
+    if str(value.device) != execution_device():
+        raise Fault("E-DTYPE", "Batch tensor differs from execution device.", "bind",
+                    expected_device=execution_device(), actual_device=str(value.device))
+    return value.index_select(0, indices)
+
 
 
 @contextmanager
@@ -82,7 +112,7 @@ def tensor(value, torch, shape=None, dtype=None):
     if shape is None:
         shape = input_shape(value)
     data = value["data"] if isinstance(value, dict) else value
-    return torch.tensor(data, dtype=dtype or float_dtype(torch), device="cpu").reshape(shape)
+    return torch.tensor(data, dtype=dtype or float_dtype(torch), device=execution_device()).reshape(shape)
 
 
 def check_indices(value):
@@ -99,7 +129,7 @@ def initialize(path, typ, raw, torch):
     if raw in ({"init":"zeros"},{"init":"ones"}):
         if torch is None:
             return raw
-        return torch.full(typ,float(raw["init"]=="ones"),dtype=float_dtype(torch),device="cpu")
+        return torch.full(typ,float(raw["init"]=="ones"),dtype=float_dtype(torch),device=execution_device())
     if set(raw) != {"init", "seed"} or raw["init"] != "xavier_uniform":
         raise Fault("E-INIT", f"Unsupported initializer or fields for {path}.", "bind")
     seed = raw["seed"]
@@ -111,7 +141,7 @@ def initialize(path, typ, raw, torch):
         return raw
     generator = torch.Generator(device="cpu").manual_seed(seed)
     limit = math.sqrt(6 / sum(typ))
-    return torch.empty(typ, dtype=torch.float64, device="cpu").uniform_(-limit, limit, generator=generator).to(float_dtype(torch))
+    return torch.empty(typ, dtype=torch.float64, device="cpu").uniform_(-limit, limit, generator=generator).to(dtype=float_dtype(torch),device=execution_device())
 
 
 def bind(fn, inputs, torch=None):
@@ -129,7 +159,7 @@ def bind(fn, inputs, torch=None):
         if integer:
             check_indices(raw.get("data") if isinstance(raw,dict) else raw)
         prebound = parameter and torch is not None and isinstance(raw,torch.Tensor)
-        if prebound and (raw.dtype!=float_dtype(torch) or raw.device.type!="cpu"):
+        if prebound and (raw.dtype!=float_dtype(torch) or str(raw.device)!=execution_device()):
             raise Fault("E-DTYPE","Incompatible bound model parameter.")
         shape = tuple(raw.shape) if prebound else input_shape(raw)
         need = typ or ()
@@ -276,7 +306,7 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
             elif ins.op.startswith("field:"):
                 result = values[0][ins.op[6:]]
             elif ins.op.startswith("constant:"):
-                result = torch.tensor(float(ins.op[9:]),dtype=float_dtype(torch),device="cpu")
+                result = torch.tensor(float(ins.op[9:]),dtype=float_dtype(torch),device=execution_device())
             elif ins.op == "literal:tensor":
                 result = tensor(ins.detail, torch, dtype=torch.int64 if isinstance(ins.result,IndexTensor) else None)
             elif ins.op == "test:grad":

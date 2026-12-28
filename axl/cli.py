@@ -35,18 +35,14 @@ def checkpoint_write(path,data):
 
 
 def restore(path, signature, leaves, torch):
-    from .runtime import tensor
+    from .dataset import restore_tensors
     ck = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(ck,dict) or ck.get("signature")!=signature or type(ck.get("step")) is not int or ck["step"]<0:
         raise Fault("E-CHECKPOINT", "Checkpoint configuration or step is incompatible.","resume")
     states = ck.get("parameters")
     if not isinstance(states,dict) or set(states)!=set(signature["trainable"]):
         raise Fault("E-CHECKPOINT", "Parameter set differs from checkpoint.","resume")
-    for name,raw in states.items():
-        val = tensor(raw,torch)
-        if val.shape!=leaves[name].shape:
-            raise Fault("E-CHECKPOINT", f"Shape mismatch for {name}.","resume")
-        leaves[name].copy_(val)
+    restore_tensors(states,{name:leaves[name] for name in states},torch)
     return ck["step"]
 
 
@@ -366,11 +362,11 @@ def command(opt):
         source = opt.source.read_text(encoding="utf-8-sig")
     reader = Reader(source,opt.source)
     program = reader.compile()
-    from .runtime import execution_precision
-    with execution_precision(reader.precision):
+    from .runtime import execution_precision, execution_placement, execution_device
+    with execution_precision(reader.precision), execution_placement("cpu"):
         result = compiled_command(opt,reader,program,revision)
         if reader.requested_device!="cpu":
-            result["execution"] = dict(requested_device=reader.requested_device,device="cpu",precision=reader.precision)
+            result["execution"] = dict(requested_device=reader.requested_device,device=execution_device(),precision=reader.precision)
         return result
 
 
@@ -402,7 +398,7 @@ def compiled_command(opt,reader,program,revision=None):
         from .framework import benchmark
         return benchmark(reader,opt.case,opt.replay)
     from .authoring import initialized_inputs
-    from .runtime import WeightChecks, bind, execute, select, train
+    from .runtime import WeightChecks, bind, execute, select, train, execution_device
     for option in ("out", "model_out", "adapter_out", "checkpoint"):
         output = getattr(opt, option, None)
         if output and (output.resolve()==opt.source.resolve() or output.resolve() in reader.dependencies or output.resolve() in reader.assets):
@@ -514,7 +510,7 @@ def compiled_command(opt,reader,program,revision=None):
             fn = program[opt.entry]
             bind(fn,initialized_inputs(reader,fn,json.loads(opt.inputs.read_text(encoding="utf-8-sig"))))
         if opt.brief:
-            return dict(status="checked",execution=dict(requested_device=reader.requested_device,device="cpu",precision=reader.precision),functions=len(program),models=list(reader.models),recipes=list(reader.recipes),
+            return dict(status="checked",execution=dict(requested_device=reader.requested_device,device=execution_device(),precision=reader.precision),functions=len(program),models=list(reader.models),recipes=list(reader.recipes),
                         workflows=list(reader.workflows),tests=len(reader.tests))
         return {"status":"checked","entries":list(program),"tests":list(reader.tests),"generations":list(reader.generations),
                 **({"studies":reader.studies} if reader.studies else {}),"benchmarks":list(reader.benchmarks),"deployments":reader.deployments,"stacks":{
@@ -622,10 +618,10 @@ def compiled_command(opt,reader,program,revision=None):
 
 
 def environment():
-    from .runtime import load_torch,precision
+    from .runtime import load_torch,precision,execution_device
     torch = load_torch()
     torch.set_num_threads(1)
-    return torch,dict(torch=str(torch.__version__),python=platform.python_version(),device="cpu",dtype=precision.get())
+    return torch,dict(torch=str(torch.__version__),python=platform.python_version(),device=execution_device(),dtype=precision.get())
 
 
 def main(argv=None):
