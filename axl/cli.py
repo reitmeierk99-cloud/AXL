@@ -266,6 +266,9 @@ def options(argv):
             tool.add_argument("--dry-run", action="store_true")
     actions.add_parser("capabilities",help="list runtime profiles, local formats and registered operations")
     actions.add_parser("history").add_argument("source", type=Path)
+    assets = actions.add_parser("verify-weight-files",help="check local weight index and shard SHA-256 values")
+    assets.add_argument("manifest",type=Path)
+    assets.add_argument("--directory",type=Path,required=True)
     importer = actions.add_parser("import-weights",help="import a declared local tensor state dictionary")
     importer.add_argument("source",type=Path)
     importer.add_argument("--case")
@@ -311,6 +314,9 @@ def options(argv):
 
 def command(opt):
     revision = None
+    if opt.action=="verify-weight-files":
+        from .weight_assets import verify_weight_files
+        return verify_weight_files(opt.manifest,opt.directory)
     if opt.action=="init":
         from .starter import init
         return init(opt.directory,opt.template)
@@ -670,7 +676,7 @@ def main(argv=None):
             print(render(result))
         else:
             print(json.dumps(result,allow_nan=False))
-        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate","study") and not result.get("passed",True) else 0
+        return 1 if opt.action in ("test","evaluate","workflow","benchmark","doctor","plan","probe","build","generate","study","verify-weight-files") and not result.get("passed",True) else 0
     except Fault as exc:
         data = exc.data
     except (OSError,ValueError,OverflowError,RuntimeError,RecursionError) as exc:

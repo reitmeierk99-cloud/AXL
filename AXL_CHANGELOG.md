@@ -35,6 +35,46 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Candidate 0.45 pinned checkpoint byte verification
+
+**Change.** Add a read-only command to check local indexed checkpoint
+files against a pinned expected manifest.
+
+**Syntax.** `python -m axl verify-weight-files MANIFEST --directory LOCAL_ROOT`.
+Manifest format `axl-weight-assets-1`, with a model label, 40-hex revision,
+index filename/SHA-256 and nonempty map of shard filenames to SHA-256.
+No new AXL source grammar, import format or execution target.
+
+**Semantics and pitfalls.** Compare actual index and shard bytes,
+using 1 MiB shard read blocks and bounded JSON metadata. Require
+exact shard coverage of the matched index. Fail closed on missing or
+substituted files, invalid manifest and unsupported paths. Matching
+bytes are only identity relative to expected hashes, not proof of
+tensor layout, model execution, stable files after the check, or
+device-fit. The importer remains a separate step.
+
+**Files.** `axl/weight_assets.py`, CLI, test fixtures, pinned expected
+manifest and absent-weight receipt; [acceptance design](design/Pinned_Weight_Assets.md).
+
+**Verified — stdlib host and torch-cpu regression.** Python 3.12.14,
+PyTorch 2.7.1+cpu. Seven focused CLI tests passed under `-S`
+subprocesses, including synthetic multi-block hashing, same-size
+substitution, missing file, changed index, incomplete map and path
+escape. Separate manual checks rejected a symlink outside the
+directory without reading bytes and a duplicate JSON key.
+The actual pinned index (76,196 bytes) matched; both publisher
+shards were absent, correctly returning unverified and exit 1.
+Full `python -B -m unittest discover -s tests -v`: 351 tests,
+347 passed, four optional skips, zero failures or errors, 354.773
+seconds. Python socket audit recorded zero attempts in instrumented
+processes, not OS isolation.
+
+**UNVERIFIED — actual full checkpoint, CUDA and adaptation.** The
+publisher shard digests are expected values only; neither large shard
+was downloaded or validated. Full-size tensor layout, pretrained
+logits, device execution, memory budget and adaptation remain open.
+
+
 ### 2026-12-28 — Observed tensor placement and numerical parity receipts
 
 **Change.** Record real tensor device/dtype/shape metadata for an eager

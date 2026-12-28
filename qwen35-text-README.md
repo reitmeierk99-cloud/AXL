@@ -149,6 +149,13 @@ In the separate tiny-fixture profile of a 64-ID prompt, the 24 recurrent calls u
 
 The full profile uses the official config and Safetensors index from revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`. The license is included with the tokenizer (`../qwen35-tokenizer/LICENSE`). [Pinned model files](https://huggingface.co/Qwen/Qwen3.5-4B/tree/851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a)
 
+## Candidate 0.45 weight provenance (offline)
+
+Before importing the official checkpoint, verify the local files with
+`python -m axl verify-weight-files examples/qwen35-text/weights.expected.json --directory LOCAL_WEIGHT_FOLDER`.
+Both real shards remain unverified until their bytes are checked. See
+[Pinned Weight Assets](design/Pinned_Weight_Assets.md) for the expected hashes, limitations and subsequent gates.
+
 ## Reproduce on Windows
 
 Run these commands from the extracted project with the existing CPU environment. The test command uses the tiny weights and stored upstream arrays shipped here.
