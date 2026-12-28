@@ -38,3 +38,5 @@ The fixture test additionally uses fresh CLI processes to verify zero-factor ide
 ## Next implementation gate
 
 A selective factorized lowering `x @ W + scale * ((x @ A) @ B)` could avoid creating the dense effective matrix when the target is consumed only by a compatible right-hand matmul. Do not apply this rewrite blindly to tied embeddings, transpose/alias paths, caching or merge. It changes floating-point association. First require a graph-use check, compare nonzero-factor FP32 logits, losses, input/factor gradients and AdamW states against dense execution at fixed tolerances, measure allocations and timing on representative shapes, preserve the existing dense path for merged exports and old exact-resume artifacts, and qualify actual CUDA separately. No factorized implementation or speed/memory savings were measured in this candidate.
+
+The next candidate now records the isolated CPU experiment in [Factorized LoRA Gate](Factorized_LoRA_Gate.md). The runtime remains dense.

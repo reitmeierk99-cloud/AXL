@@ -35,6 +35,35 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Candidate 0.45 factorized projection experiment
+
+**Change.** Qualify static LoRA matrix usage and compare factorized
+right-hand matmul against existing dense eager execution.
+
+**Syntax.** No source or artifact grammar change. Run
+`python -m verification.factorized_lora_gate` for the reduced-width
+Qwen experiment and append `--projection` for a bounded CPU shape test.
+
+**Semantics.** The verification-only evaluator tracks selected record
+leaves through call sites, rejects unsupported consumers, and checks
+FP32 outputs, gradients and two AdamW updates against dense execution.
+Numerical tolerance is 2e-6 absolute plus 2e-5 relative. Shape-only
+full vocabulary logits accounting remains separate from process RSS.
+
+**Pitfalls.** This is not enabled in the runtime and does not qualify
+CUDA, inference caching, exports, full-size weights, GPU fit, or
+cross-mode checkpoint resume. Existing dense behavior is unchanged.
+See [Factorized LoRA Gate](design/Factorized_LoRA_Gate.md).
+
+**Files.** `verification/factorized_lora_gate.py`,
+`tests/test_factorized_lora_gate.py`, design/receipt.
+
+**Verified** — five targeted pinned CPU tests; full reduced-width graph
+two nonzero-factor updates and identical same-mode state restoration;
+full-shape synthetic individual projection outputs and gradients within
+fixed bounds. Pinned Python 3.12.14 / Torch 2.7.1+cpu suite: 359 run, 355 passed, 4 optional skipped, zero failures/errors; Python socket audit recorded no attempts. **UNVERIFIED** — physical GPU and runtime integration.
+
+
 ### 2026-12-28 — Candidate 0.45 Qwen LoRA storage and tiny adaptation
 
 **Change.** Expose the dense matrix cost of existing LoRA application
