@@ -118,7 +118,7 @@ class Catalog:
         raw = self.raw(key)
         check(sys.byteorder=="little","This reader requires a little-endian machine.")
         dtype = getattr(torch,TYPES[row["dtype"]][0])
-        value = torch.frombuffer(bytearray(raw),dtype=dtype) if raw else torch.empty(0,dtype=dtype)
+        value = torch.frombuffer(bytearray(raw),dtype=dtype) if raw else torch.empty(0,dtype=dtype,device="cpu")
         info = dict(shard=shard,dtype=row["dtype"],shape=row["shape"],sha256=hashlib.sha256(raw).hexdigest())
         return value.reshape(row["shape"]),info
 

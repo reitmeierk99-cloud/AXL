@@ -50,6 +50,13 @@ device, model and memory results. The candidate must not advertise CUDA
 under the capabilities backend/device list until actual execution gates
 pass. Only its diagnostic is advertised.
 
+## CPU placement control
+
+The [fixed-precision CPU control](CPU_Placement_Control.md) records the
+pre-change torch-cpu f32/f64 first batch, explicit CPU allocation fixes,
+and exact same-host replay. Use the f32 control for the first physical
+CUDA numerical comparison, not the stdlib f64 classifier artifact.
+
 ## Next implementation and actual device gates
 
 1. Isolate an explicit execution device in the runtime, never as a global

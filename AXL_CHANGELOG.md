@@ -35,6 +35,52 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Explicit CPU placement and fixed-precision training control
+
+**Change.** Harden existing CPU allocation and checkpoint restore paths in
+preparation for explicit device selection. No new source syntax or CUDA
+model support.
+
+**Syntax.** Existing `runtime cpu f32` or `runtime cpu f64`,
+`build --target torch-cpu`, `probe --target torch-cpu` and existing
+checkpoint format are unchanged. The reproducible new verification helper
+is `python -B -m verification.cpu_placement_receipt NEW_OUTPUT_DIRECTORY`.
+Keep its raw synthetic artifacts outside the repository.
+
+**Semantics and pitfalls.** Empty Safetensors and packed weights, CPU
+weight-format matrices and quantization scales/zero-points explicitly
+allocate on CPU rather than inheriting an ambient PyTorch device. Dataset
+restore checks all destination devices and active floating dtypes prior to
+copying a map of saved leaves; mismatches are `E-CHECKPOINT` in `resume`
+with `parameter`, expected/actual device and dtype. It does not change
+artifact identity rules or migrate incompatible prebound weights. Existing
+CPU f64 Xavier draw followed by precision cast is preserved. Use the new
+same-precision torch-cpu f32 carton control for CUDA comparison rather than
+the prior stdlib-cpu f64 experiment. `meta` tests detect placement leakage;
+they are not CUDA tests.
+
+**Files touched.** `axl/dataset.py`, `axl/safeweights.py`,
+`axl/weight_store.py`, `axl/weight_formats.py`, `tests/test_cpu_placement.py`,
+`verification/cpu_placement_receipt.py`, `design/CPU_Placement_Control.md`,
+`design/CUDA_Preflight.md`, and the synthetic receipt/digest evidence.
+
+**Verified.** Eight targeted tests pass, including actual red/green empty
+buffer, restore destination and matrix placement regressions; real fresh
+CLI runs on Python 3.12.14 / PyTorch 2.7.1+cpu yield the same exact first
+batch receipt before and after changes for both f32 and f64. The 16-row
+f32 loss is 1.2302463054656982 before and 1.0686471462249756 after;
+frozen bias unchanged. Uninterrupted two-update vs resumed model and
+checkpoint envelopes match byte-for-byte for both dtypes.
+Full pinned working-tree regression: 331 tests in 269.475 s, 327 passed,
+four optional skips, zero failures or errors. Python socket audit: zero
+attempts (not OS-level isolation). The fresh Git archive test is separately
+re-run on the committed candidate before publication.
+
+**UNVERIFIED.** Actual CUDA training, cross-device numeric parity and
+physical-device allocation/throughput remain gated. Other reference and
+nonnumeric execution paths need a separate device audit.
+
+
 ### 2026-12-27 — Explicit CUDA hardware preflight
 
 **Change.** New diagnostic command only; no AXL CUDA model execution or

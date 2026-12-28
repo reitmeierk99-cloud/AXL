@@ -17,9 +17,9 @@ class Matrix:
         dtype = {"ordinary":torch.float32,"fp32":torch.float32,"bf16":torch.bfloat16,
                  "int8":torch.int8,"dynamic":torch.int8}[mode]
         shape = (inputs,outputs) if mode=="ordinary" else (padded,inputs)
-        self.weights = torch.empty(shape,dtype=dtype)
+        self.weights = torch.empty(shape,dtype=dtype,device="cpu")
         self.outputs = outputs
-        self.scale = torch.ones(padded) if mode in ("int8","dynamic") else None
+        self.scale = torch.ones(padded,device="cpu") if mode in ("int8","dynamic") else None
         self.payload_bytes = self.weights.nbytes+(self.scale.nbytes if self.scale is not None else 0)
         if padded>outputs:
             self.weights[outputs:].zero_()
@@ -42,7 +42,7 @@ class Matrix:
         if self.mode=="dynamic":
             torch = self.torch
             scales = self.scale.double()
-            zeros = torch.zeros(self.outputs,dtype=torch.int64)
+            zeros = torch.zeros(self.outputs,dtype=torch.int64,device="cpu")
             q = torch._make_per_channel_quantized_tensor(self.weights,scales,zeros,0)
             self.packed = torch.ops.quantized.linear_prepack(q,None)
             self.payload_bytes = self.weights.nbytes+scales.nbytes+zeros.nbytes

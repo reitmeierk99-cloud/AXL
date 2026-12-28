@@ -40,7 +40,7 @@ class PackedTensor(dict):
         from .safeweights import TYPES
         count = math.prod(self["shape"])
         if not count:
-            return torch.empty(self["shape"],dtype=dtype)
+            return torch.empty(self["shape"],dtype=dtype,device="cpu")
         start = self["offset"]
         page = start - start % mmap.ALLOCATIONGRANULARITY
         delta = start-page

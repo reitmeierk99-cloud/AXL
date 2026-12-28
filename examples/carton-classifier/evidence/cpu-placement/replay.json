@@ -1,0 +1,18 @@
+{
+  "f32": {
+    "checkpoint_sha256": "f9911f8857aed1fdd110c70b36f80718b3d3727fe36c2f047301d8014e832ad2",
+    "exact": true,
+    "interruption_after": 1,
+    "model_sha256": "e97dd9b71df855a439efc7cf471e1fa5dd9cac1d4843295ed334bef4c23278bc",
+    "steps": 2
+  },
+  "f64": {
+    "checkpoint_sha256": "74d154a8b0907d985ec957e2a8d8d21ae30ba28a4e60ed9d05deaf070bd89b2c",
+    "exact": true,
+    "interruption_after": 1,
+    "model_sha256": "fa9d064cd5141657864c5fc5d2e4da48fd364109cf0d4a03c5fa74e78192422e",
+    "steps": 2
+  },
+  "preflight_commit": "26bd172d5e4870fae5c6b65669c39c3eac358ea9",
+  "same_host_first_batch_receipt_sha256": "22d11a936b788278f75bdfac9970f37378a5c6aed4767338251ba3d6c48b60da"
+}

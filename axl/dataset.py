@@ -9,7 +9,7 @@ from .ir import Fault, Record, IndexTensor
 from .identity import Graph
 from .weight_store import PackedTensor
 from .phase_profile import finite, phase
-from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape
+from .runtime import WeightChecks, bind, execute, select, tensor, train, input_shape, float_dtype
 
 
 def read_json(path):
@@ -197,6 +197,14 @@ def read_dataset(opt, fn, roots, torch, starting=None):
 def restore_tensors(raw, live, torch):
     if not isinstance(raw, dict) or raw.keys() != live.keys():
         raise Fault("E-CHECKPOINT", "Checkpoint tensor paths differ.", "resume")
+    # Validate all destinations before copying any saved state. A CPU resume
+    # must never implicitly cast or move a prebound parameter or optimizer leaf.
+    expected = float_dtype(torch)
+    for name, current in live.items():
+        if current.device.type != "cpu" or current.dtype != expected:
+            raise Fault("E-CHECKPOINT", "Incompatible CPU restore destination.", "resume",
+                        parameter=name, expected_device="cpu", actual_device=str(current.device),
+                        expected_dtype=str(expected), actual_dtype=str(current.dtype))
     for name, current in live.items():
         saved = tensor(raw[name], torch)
         if saved.shape != current.shape:
