@@ -80,3 +80,17 @@ weights pretrained for QwenText.forward {
     map p.l*.qnorm = "model.language_model.layers.*.self_attn.q_norm.weight"
     map p.l*.knorm = "model.language_model.layers.*.self_attn.k_norm.weight"
 }
+
+// Deliberately small selection spanning linear and full attention,
+// not a recommended production target list or trained full-size checkpoint.
+fn adaptation_loss[B:dim,T:dim](p:QwenText.params,tokens:Tensor[B,T;i64],targets:Tensor[B,T;i64],mask:Tensor[B,T;i64]) {
+    return masked_cross_entropy(QwenText.forward(p,tokens),targets,mask)
+}
+adapter attention_delta for QwenText.forward {
+    lora [p.l0.qkv,p.l3.q,p.l3.v,p.l31.q,p.l31.v] rank 4 alpha 8
+}
+training adapt {
+    dataset "lora-fixture/dataset.json" from_model "base.axlw"
+    loss adaptation_loss adapter attention_delta optimizer adamw weight_decay 0 lr 0.005
+    batch_size 2 epochs 2 shuffle false seed 13
+}

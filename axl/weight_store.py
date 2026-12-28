@@ -251,5 +251,10 @@ def memory_plan(catalog,plan,reader,name,types,source,buffer_size,budget_mib):
         moments = trained*(2 if recipe.optimizer=="adamw" else int(bool(recipe.momentum)))
         recipes[key] = dict(base_weights=weights,adapter_weights=extra,gradients=trained,optimizer_state=moments,
                             weights_gradients_optimizer_bytes=weights+extra+trained+moments)
+        if recipe.adapter:
+            storage = reader.adapters[recipe.adapter].storage(reader.precision,types)
+            recipes[key].update(dense_effective_weight_bytes=storage["dense_effective_weight_bytes"],
+                                largest_dense_delta_bytes=storage["largest_dense_delta_bytes"],
+                                peak_memory_verified=False)
     return dict(estimated_import_working_bytes=estimate,estimated_metadata_bytes=metadata,
                 backend_reserve_bytes=backend_reserve,import_budget_mib=budget_mib,training_bytes_by_recipe=recipes)

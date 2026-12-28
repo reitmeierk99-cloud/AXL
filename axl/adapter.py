@@ -28,6 +28,22 @@ class Adapter:
         return dict(self.contract(), factors=factors, scale=self.alpha/self.rank,
                     trainable_count=sum(math.prod(s) for s in factors.values()))
 
+    def storage(self, precision, types):
+        """Count explicit matrix storage, not allocator or training peak memory."""
+        width = {"f32": 4, "f64": 8}[precision]
+        targets = {
+            path: dict(shape=list(shape), factor_bytes=width*self.rank*sum(shape),
+                       dense_effective_bytes=width*math.prod(shape))
+            for path, shape in self.shapes.items()
+        }
+        return dict(
+            precision=precision, bytes_per_element=width,
+            base_weight_bytes=width*sum(math.prod(shape) for shape in types.values()),
+            factor_weight_bytes=sum(row["factor_bytes"] for row in targets.values()),
+            dense_effective_weight_bytes=sum(row["dense_effective_bytes"] for row in targets.values()),
+            largest_dense_delta_bytes=max(row["dense_effective_bytes"] for row in targets.values()),
+            targets=targets, peak_memory_verified=False, device_fit_verified=False)
+
     def initialize(self, seed, torch):
         from .runtime import float_dtype
         rng = torch.Generator(device="cpu").manual_seed(seed)

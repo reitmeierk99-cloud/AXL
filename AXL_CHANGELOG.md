@@ -35,6 +35,45 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Candidate 0.45 Qwen LoRA storage and tiny adaptation
+
+**Change.** Expose the dense matrix cost of existing LoRA application
+before a full checkpoint is loaded. A Qwen text recipe exercises the
+actual CPU adapter path on the reduced-width fixture.
+
+**Syntax.** No grammar or artifact format change. Inspect a declared
+adapter with `python -m axl inspect SOURCE`; its `storage` field reports
+base, factors, effective dense matrices, largest delta and per-target
+bytes at declared precision. The import plan reports the dense components
+for adapter recipes separately from the historical weights/gradients/
+optimizer subtotal.
+
+**Semantics / pitfalls.** These are shape products, not a measured
+peak or a device-fit check. In the full Qwen configuration, the example's
+five rank-4 targets add 272,629,760 bytes of effective dense matrices
+versus just 630,784 bytes of factors. Existing dense application, merge,
+precision and checkpoint semantics are unchanged. The recipe uses
+synthetic pretokenized data and the tiny CPU fixture; it establishes
+neither generalization nor full-size GPU training.
+
+**Files.** `axl/adapter.py`, `axl/inspection.py`, `axl/weight_store.py`,
+`examples/qwen35-text/text.axl`, fixture splits, README,
+`design/Qwen_LoRA_Storage.md`, receipt and `tests/test_qwen35_lora.py`.
+
+**Verified.** Python 3.12.14, PyTorch 2.7.1+cpu: 354 tests ran in
+325.146 seconds, 350 passed and four optional tests skipped, no failures
+or errors. New fixture: zero-factor logits identical, first B factors
+change with all base weights frozen, two AdamW updates yield exact
+fresh-process pause/resume checkpoint and adapter, merged reload logits
+exact and original base bytes unchanged. The independent full-config
+static inspection left all five existing definitions and weight
+declarations unchanged. No actual full weights or CUDA executed.
+Instrumented Python socket audit recorded zero attempts; not OS isolation.
+
+**UNVERIFIED.** Full pretrained text import/logit parity, actual GPU
+execution, factorized LoRA lowering and peak-memory benefit, real task
+quality, GGUF export/reload. See [design](design/Qwen_LoRA_Storage.md).
+
 ### 2026-12-28 — Candidate 0.45 pinned checkpoint byte verification
 
 **Change.** Add a read-only command to check local indexed checkpoint

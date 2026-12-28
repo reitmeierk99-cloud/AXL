@@ -107,7 +107,10 @@ def inspect(opt, reader, program):
     graph = Graph(reader)
     from .modules import dependencies
     report["imports"] = dependencies(reader)
-    report["adapters"] = {n:p.describe() for n,p in reader.adapters.items()}
+    report["adapters"] = {
+        n: dict(p.describe(), storage=p.storage(reader.precision,parameter_types(program[p.entry])))
+        for n,p in reader.adapters.items()
+    }
     report["merges"] = {n:asdict(m) for n,m in reader.merges.items()}
     report["suites"] = {n:asdict(s) for n,s in reader.suites.items()}
     report["behaviors"] = {n:asdict(b) for n,b in reader.behaviors.items()}

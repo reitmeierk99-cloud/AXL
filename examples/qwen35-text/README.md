@@ -244,3 +244,13 @@ On the 7,357,824-parameter fixture AXL and Transformers also matched at all 128 
 At the official dimensions and 4,096 positions, the terminal FP32 vocabulary projection goes from 3.79 GiB to 0.95 MiB during generation. A single sequence's allocated FP32 attention buffers go from 1 GiB to 256 MiB at a capacity of 4,096 positions. Delta-rule and convolution state are additional allocations. These are shape-based forecasts. The pretrained weights alone require approximately 15.7 GiB at FP32. Device, kernels, prompt length, precision and batch size determine achieved throughput. No pretrained 4B or accelerator run is part of this result.
 
 
+
+### CPU-only LoRA qualification fixture
+
+The `adapt` recipe in `text.axl` uses five attention matrices, rank 4,
+alpha 8 and fixed synthetic token IDs. It is intended only for the copied
+`tiny` profile, **not** full-size production adaptation. See
+[Qwen LoRA storage and fixture](../../design/Qwen_LoRA_Storage.md) for
+reproducible CLI commands. Shape-only `inspect` also reports dense effective
+weight storage before any model files are acquired. This is not a VRAM fit
+estimate, a lower-precision training implementation, or a GPU qualification.

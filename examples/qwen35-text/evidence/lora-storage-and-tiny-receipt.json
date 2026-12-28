@@ -1,0 +1,94 @@
+{
+  "scope": "shape-only full configuration and separate tiny synthetic CPU adaptation",
+  "python": "3.12.14",
+  "torch": "2.7.1+cpu",
+  "execution_dtype": "f32",
+  "model_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+  "full_checkpoint_bytes_verified": false,
+  "real_weights_executed": false,
+  "cuda_executed": false,
+  "adapter": {
+    "rank": 4,
+    "alpha": 8.0,
+    "trainable_count": 157696,
+    "storage": {
+      "precision": "f32",
+      "bytes_per_element": 4,
+      "base_weight_bytes": 16823005184,
+      "factor_weight_bytes": 630784,
+      "dense_effective_weight_bytes": 272629760,
+      "largest_dense_delta_bytes": 83886080,
+      "targets": {
+        "p.l0.qkv": {
+          "shape": [
+            2560,
+            8192
+          ],
+          "factor_bytes": 172032,
+          "dense_effective_bytes": 83886080
+        },
+        "p.l3.q": {
+          "shape": [
+            2560,
+            8192
+          ],
+          "factor_bytes": 172032,
+          "dense_effective_bytes": 83886080
+        },
+        "p.l3.v": {
+          "shape": [
+            2560,
+            1024
+          ],
+          "factor_bytes": 57344,
+          "dense_effective_bytes": 10485760
+        },
+        "p.l31.q": {
+          "shape": [
+            2560,
+            8192
+          ],
+          "factor_bytes": 172032,
+          "dense_effective_bytes": 83886080
+        },
+        "p.l31.v": {
+          "shape": [
+            2560,
+            1024
+          ],
+          "factor_bytes": 57344,
+          "dense_effective_bytes": 10485760
+        }
+      },
+      "peak_memory_verified": false,
+      "device_fit_verified": false
+    }
+  },
+  "tiny_profile": {
+    "width": 16,
+    "vocab": 43,
+    "layers": 32,
+    "train_rows": 2,
+    "validation_rows": 2,
+    "updates": 2,
+    "seed": 13,
+    "zero_factor_logits_equal": true,
+    "base_file_bytes_unchanged": true,
+    "synthetic_training_metrics": [
+      {
+        "epoch": 1,
+        "training_loss": 3.7605769634246826,
+        "validation_loss": 3.7576329708099365
+      },
+      {
+        "epoch": 2,
+        "training_loss": 3.7447755336761475,
+        "validation_loss": 3.7556228637695312
+      }
+    ],
+    "frozen_unchanged": true,
+    "nonzero_logit_delta_max_abs": 0.05766945891082287,
+    "exact_resume": true,
+    "exact_merged_logits": true
+  }
+}
