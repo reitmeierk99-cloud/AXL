@@ -1,0 +1,275 @@
+{
+  "actual_cuda_execution_verified": false,
+  "atol": 2e-06,
+  "candidate_device": "cpu",
+  "passed": true,
+  "reference_device": "cpu",
+  "rtol": 2e-05,
+  "scope": "receipt-comparison-only",
+  "tensors": {
+    "gradients.p.b2": {
+      "count": 3,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        3
+      ],
+      "violations": 0
+    },
+    "gradients.p.w1": {
+      "count": 64,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        4,
+        16
+      ],
+      "violations": 0
+    },
+    "gradients.p.w2": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        16,
+        3
+      ],
+      "violations": 0
+    },
+    "initial_logits": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        16,
+        3
+      ],
+      "violations": 0
+    },
+    "initial_weights.p.b2": {
+      "count": 3,
+      "exact": true,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": null,
+      "passed": true,
+      "reference_zero_count": 3,
+      "shape": [
+        3
+      ],
+      "violations": 0
+    },
+    "initial_weights.p.w1": {
+      "count": 64,
+      "exact": true,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        4,
+        16
+      ],
+      "violations": 0
+    },
+    "initial_weights.p.w2": {
+      "count": 48,
+      "exact": true,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        16,
+        3
+      ],
+      "violations": 0
+    },
+    "loss_after": {
+      "count": 1,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [],
+      "violations": 0
+    },
+    "loss_before": {
+      "count": 1,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [],
+      "violations": 0
+    },
+    "moments.first.p.b2": {
+      "count": 3,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        3
+      ],
+      "violations": 0
+    },
+    "moments.first.p.w1": {
+      "count": 64,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        64
+      ],
+      "violations": 0
+    },
+    "moments.first.p.w2": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        48
+      ],
+      "violations": 0
+    },
+    "moments.second.p.b2": {
+      "count": 3,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        3
+      ],
+      "violations": 0
+    },
+    "moments.second.p.w1": {
+      "count": 64,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        64
+      ],
+      "violations": 0
+    },
+    "moments.second.p.w2": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        48
+      ],
+      "violations": 0
+    },
+    "updated_logits": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        16,
+        3
+      ],
+      "violations": 0
+    },
+    "weights.p.b1": {
+      "count": 16,
+      "exact": true,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": null,
+      "passed": true,
+      "reference_zero_count": 16,
+      "shape": [
+        16
+      ],
+      "violations": 0
+    },
+    "weights.p.b2": {
+      "count": 3,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        3
+      ],
+      "violations": 0
+    },
+    "weights.p.w1": {
+      "count": 64,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        4,
+        16
+      ],
+      "violations": 0
+    },
+    "weights.p.w2": {
+      "count": 48,
+      "exact": false,
+      "first_violation": null,
+      "max_abs": 0.0,
+      "max_relative": 0.0,
+      "passed": true,
+      "reference_zero_count": 0,
+      "shape": [
+        16,
+        3
+      ],
+      "violations": 0
+    }
+  }
+}

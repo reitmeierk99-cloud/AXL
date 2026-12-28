@@ -432,7 +432,8 @@ def _fit(opt, reader, program, torch, env, store):
         result, = train(program, fn, args, params, opt.trainable, [], 1, rate, step, torch,
                         reader, momentum=opt.momentum, velocity=velocity,adamw=adamw,report_gradients=audit,
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
-                        lr_scales=rates,weight_checks=weight_checks)
+                        lr_scales=rates,weight_checks=weight_checks,
+                        observe_loss=observer.loss_tensors if observer else None)
         if study and study.exposure.active:
             study.exposure.observe(indices.tolist())
         if flush:
@@ -444,7 +445,7 @@ def _fit(opt, reader, program, torch, env, store):
                 if study.evaluate_step(step,path):
                     checkpoint(study.folder/"selected.axlc")
             if observer:
-                return observer.finish(observed,step,result)
+                return observer.finish(observed,step,result,velocity=velocity,adamw=adamw,pending=pending)
             if audit:
                 trace.append(dict(**({'initial_weights':initial_weights} if initial_weights is not None else {}),
                                   learning_rates={n:rate*rates.get(n,1.) for n in opt.trainable},

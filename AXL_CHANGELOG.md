@@ -35,6 +35,53 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Observed tensor placement and numerical parity receipts
+
+**Change.** Record real tensor device/dtype/shape metadata for an eager
+optimizer update and add a fixed-bound comparison of the synthetic
+FP32 control receipts. No new execution backend.
+
+**Syntax.** Existing `probe --target torch-cpu` adds a top-level
+`placement` report. `python -B -m verification.numeric_parity_receipt
+REFERENCE_DIRECTORY CANDIDATE_DIRECTORY` compares local outputs from
+the unchanged `verification.cpu_placement_receipt` helper. No source
+grammar, artifact, target or portable probe changes.
+
+**Semantics and pitfalls.** Eager probe records input/label placement
+for the first microbatch, parameter placement before/after the step,
+applied gradients, actual loss tensors before/after the last microbatch,
+and live optimizer/accumulator buffer metadata after the update.
+It checks device strings against the explicitly scoped device;
+dtype/shape are actual observations, not blanket assertions about all
+intermediates. Frozen parameters still appear but have no optimizer slot.
+The comparator checks same fixture/batch/environment, raw update digests,
+finite numerical shapes and fixed FP32 per-element tolerance (atol 2e-6,
+rtol 2e-5); initial/frozen values require equality. Report max numerical
+differences per tensor; no origin attestation or hardware qualification.
+Regenerate CPU baseline on the same host/wheel rather than requiring
+earlier cross-host serialized equality.
+
+**Files.** `axl/probe.py`, `axl/runtime.py`, `axl/dataset.py`,
+new probe and numerical comparison tests, comparator and
+[acceptance design and evidence](design/Numeric_Parity_Receipt.md).
+
+**Verified — torch-cpu.** Python 3.12.14, PyTorch 2.7.1+cpu.
+Actual f32 AdamW (nonzero frozen bias), f64 momentum and plain SGD
+telemetry; four comparison mechanics tests. Seeded same-host pre-change
+and candidate control receipt byte-identical,
+SHA-256 `c8c2c067b170bd78cc5d803d738adf8c933dd0308e3a7aed523ae9da0ac42048`.
+Actual two-control comparison passed all 20 tensor groups, max absolute
+error zero; tampered gradient without corresponding digest rejected.
+An earlier different-host receipt has tiny numeric differences,
+not a reproduction of identical bytes. Full
+`python -B -m unittest discover -s tests -v`: 344 tests,
+340 passed, four optional skips, zero failures or errors, 284.015
+seconds; Python socket audit recorded zero attempts, not OS isolation.
+
+**UNVERIFIED — CUDA.** Actual doctor exit 1 (CPU-only build).
+Physical GPU execution, same-device resume, allocation measurement
+and device-specific numerical parity remain open.
+
 ### 2026-12-28 — Scoped execution placement and restore prevalidation
 
 **Change.** Centralize the actual numeric execution device independently

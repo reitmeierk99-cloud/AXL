@@ -384,7 +384,7 @@ def gradients(loss,leaves,selected,torch):
 
 def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch, reader,
           *, momentum=0.0, velocity=None, effective_args=None,adamw=None,report_gradients=True,prepare_update=None,lr_scales=None,
-          weight_checks=None):
+          weight_checks=None, observe_loss=None):
     if fn.result not in (None,()):
         raise Fault("E-LOSS", "Loss must return a scalar or a rank-zero tensor.","train")
     select(trainable,leaves)
@@ -423,6 +423,8 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
                     raise Fault("E-NUMERIC", f"Nonfinite optimizer update for {name}.", "train")
         with torch.no_grad():
             after = forward()
+        if observe_loss:
+            observe_loss(loss, after)
         record = dict(step=n,loss=before,after=after.item())
         if report_gradients:
             record["gradients"] = {k:g.tolist() for k,g in grads.items()}

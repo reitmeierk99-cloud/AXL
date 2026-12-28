@@ -1,0 +1,254 @@
+{
+  "backend": "torch-cpu",
+  "changed_trainable": [
+    "p.w1",
+    "p.w2",
+    "p.b2"
+  ],
+  "environment": {
+    "device": "cpu",
+    "dtype": "f32",
+    "python": "3.12.14",
+    "torch": "2.7.1+cpu"
+  },
+  "frozen_unchanged": true,
+  "loss_after": 1.1585992574691772,
+  "loss_before": 1.5482745170593262,
+  "loss_scope": "last microbatch",
+  "microbatches": 1,
+  "parameters": {
+    "p.b1": {
+      "changed": false,
+      "device": "cpu",
+      "gradient_norm": null,
+      "trainable": false,
+      "update_norm": 0.0
+    },
+    "p.b2": {
+      "changed": true,
+      "device": "cpu",
+      "gradient_norm": 0.40007232409983445,
+      "trainable": true,
+      "update_norm": 0.051961514462447275
+    },
+    "p.w1": {
+      "changed": true,
+      "device": "cpu",
+      "gradient_norm": 1.0633661823376102,
+      "trainable": true,
+      "update_norm": 0.24012758149505492
+    },
+    "p.w2": {
+      "changed": true,
+      "device": "cpu",
+      "gradient_norm": 1.6966833427503558,
+      "trainable": true,
+      "update_norm": 0.20799074967962275
+    }
+  },
+  "passed": true,
+  "placement": {
+    "all_on_expected_device": true,
+    "applied_gradients": {
+      "p.b2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          3
+        ]
+      },
+      "p.w1": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          4,
+          16
+        ]
+      },
+      "p.w2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16,
+          3
+        ]
+      }
+    },
+    "expected_device": "cpu",
+    "first_batch": {
+      "labels": {
+        "device": "cpu",
+        "dtype": "torch.int64",
+        "shape": [
+          16
+        ]
+      },
+      "x": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16,
+          4
+        ]
+      }
+    },
+    "loss": {
+      "after": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": []
+      },
+      "before": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": []
+      }
+    },
+    "optimizer": {
+      "accumulated_gradients": {},
+      "adamw_first": {
+        "p.b2": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            3
+          ]
+        },
+        "p.w1": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            4,
+            16
+          ]
+        },
+        "p.w2": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            16,
+            3
+          ]
+        }
+      },
+      "adamw_second": {
+        "p.b2": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            3
+          ]
+        },
+        "p.w1": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            4,
+            16
+          ]
+        },
+        "p.w2": {
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "shape": [
+            16,
+            3
+          ]
+        }
+      },
+      "velocity": {}
+    },
+    "parameters_after": {
+      "p.b1": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16
+        ]
+      },
+      "p.b2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          3
+        ]
+      },
+      "p.w1": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          4,
+          16
+        ]
+      },
+      "p.w2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16,
+          3
+        ]
+      }
+    },
+    "parameters_before": {
+      "p.b1": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16
+        ]
+      },
+      "p.b2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          3
+        ]
+      },
+      "p.w1": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          4,
+          16
+        ]
+      },
+      "p.w2": {
+        "device": "cpu",
+        "dtype": "torch.float32",
+        "shape": [
+          16,
+          3
+        ]
+      }
+    }
+  },
+  "rows": 16,
+  "sample": {
+    "labels": {
+      "device": "cpu",
+      "first_row_prefix": [
+        2
+      ],
+      "shape": [
+        16
+      ]
+    },
+    "x": {
+      "device": "cpu",
+      "first_row_prefix": [
+        -0.8708000183105469,
+        0.8203999996185303,
+        0.875,
+        1.0
+      ],
+      "shape": [
+        16,
+        4
+      ]
+    }
+  },
+  "status": "executed",
+  "step": 1,
+  "warnings": []
+}
