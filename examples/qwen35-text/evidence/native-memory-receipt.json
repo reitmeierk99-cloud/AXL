@@ -1,0 +1,225 @@
+{
+  "atol": 2e-06,
+  "complete": true,
+  "counters_verified": true,
+  "device_fit_verified": false,
+  "environment": {
+    "python": "3.12.14",
+    "threads": 1,
+    "torch": "2.7.1+cpu"
+  },
+  "eval_examples": 2,
+  "fixture": {
+    "base_bytes": 16479962,
+    "blocks": 32,
+    "fit_rows": 128,
+    "full_eval_logit_bytes": 508559360,
+    "input_sha256": {
+      "base.axlw": "674f846818700857249f0febd19fce47f26f5a21e740d0731fc8952071e53c5d",
+      "config.json": "de8499f5290567bdbcebc130397ce314d899f9576fa8aa125b1660ec7fb75c2b",
+      "dimensions.axl": "ab79dcecc1341e5e13f8f27b609fa3595e4344039e6f18476c85c3df199943fb",
+      "lora-fixture/dataset.json": "063a6021db16cc6d96672c47b2297d4c394472a6b9bfc1ba4b058124631343b4",
+      "lora-fixture/train.json": "a9a9d1769bf9a294560acb75540d9ef8316f93eb562d1fc121827f0c93dbde6b",
+      "lora-fixture/validation.json": "6326b96a44787ee1679bb8971ab86d782c61587e4d2d70ac732bbe370d120339",
+      "model.safetensors.index.json": "6157941f8614bf3682575980f3f62d66e20572d8af46083816f5996a752feb2d",
+      "synthetic.safetensors": "dc7b9382569fc7295de66044184158f55ffec781c371211613bb26f2d8a15507",
+      "text.axl": "5894ba22f893fc747d6dcbf1209a6e3ca56ac3eb4f0f361b0bf1a519df52462d"
+    },
+    "tokens": 64,
+    "train_active_tokens": 344,
+    "training_examples": 8,
+    "valid_active_tokens": 129,
+    "validation_examples": 5,
+    "vocab": 248320,
+    "width": 16
+  },
+  "full_pretrained_model_verified": false,
+  "gpu_verified": false,
+  "groups": {
+    "factorized": {
+      "factors": {
+        "count": 1600,
+        "max_abs": 3.641471266746521e-07,
+        "passed": true,
+        "violations": 0
+      },
+      "metrics": {
+        "count": 2,
+        "max_abs": 0.0,
+        "passed": true,
+        "violations": 0
+      },
+      "same_schedule": true,
+      "same_split": true
+    },
+    "tiled": {
+      "factors": {
+        "count": 1600,
+        "max_abs": 3.641471266746521e-07,
+        "passed": true,
+        "violations": 0
+      },
+      "metrics": {
+        "count": 2,
+        "max_abs": 0.0,
+        "passed": true,
+        "violations": 0
+      },
+      "same_schedule": true,
+      "same_split": true
+    },
+    "tiled_batched": {
+      "factors": {
+        "count": 1600,
+        "max_abs": 3.641471266746521e-07,
+        "passed": true,
+        "violations": 0
+      },
+      "metrics": {
+        "count": 2,
+        "max_abs": 6.65354173534638e-07,
+        "passed": true,
+        "violations": 0
+      },
+      "same_schedule": true,
+      "same_split": true
+    }
+  },
+  "import_process": {
+    "process_peak_rss_bytes": 240218112,
+    "seconds": 2.1791020070086233
+  },
+  "input_bytes_unchanged": true,
+  "measurement": "Fresh Linux CPU CLI process per route; whole-run RSS high-water includes packed base load through export, not allocator peaks or isolated phase peaks.",
+  "passed": true,
+  "routes": {
+    "dense": {
+      "adapter_sha256": "d987a2fd913ca26535ecc2132826502d0d521873ba8f39bf673f8fa4bb1739f7",
+      "base_content_sha256": "f885b073dc97251ad9c7fd4703c7e70649eb227cfad9f22b750a4e51945884c7",
+      "metrics": [
+        {
+          "epoch": 1,
+          "training_loss": 12.419000625610352,
+          "validation_loss": 12.43214225769043
+        }
+      ],
+      "process_peak_rss_bytes": 1740169216,
+      "seconds": 19.052444285000092,
+      "updates": 4
+    },
+    "factorized": {
+      "adapter_sha256": "71fe030b0c2158d419c161fe8d5478de4b13da8fca07341896ba7057c7687f4c",
+      "base_content_sha256": "f885b073dc97251ad9c7fd4703c7e70649eb227cfad9f22b750a4e51945884c7",
+      "lora_execution": "factorized-v1",
+      "metrics": [
+        {
+          "epoch": 1,
+          "training_loss": 12.419000625610352,
+          "validation_loss": 12.43214225769043
+        }
+      ],
+      "process_peak_rss_bytes": 1740050432,
+      "seconds": 16.618056071005412,
+      "updates": 4
+    },
+    "tiled": {
+      "adapter_sha256": "71fe030b0c2158d419c161fe8d5478de4b13da8fca07341896ba7057c7687f4c",
+      "base_content_sha256": "f885b073dc97251ad9c7fd4703c7e70649eb227cfad9f22b750a4e51945884c7",
+      "lora_execution": "factorized-v1",
+      "loss_execution": {
+        "mode": "bounded-frozen-head-v1",
+        "tile_rows": 16
+      },
+      "loss_tiles": {
+        "post_update": {
+          "calls": 32,
+          "max_tile_rows": 16,
+          "projected_rows": 512
+        },
+        "training": {
+          "calls": 64,
+          "max_tile_rows": 16,
+          "projected_rows": 1024
+        },
+        "training_eval": {
+          "calls": 32,
+          "max_tile_rows": 16,
+          "projected_rows": 512
+        },
+        "validation_eval": {
+          "calls": 20,
+          "max_tile_rows": 16,
+          "projected_rows": 320
+        }
+      },
+      "metrics": [
+        {
+          "epoch": 1,
+          "training_loss": 12.419000625610352,
+          "validation_loss": 12.43214225769043
+        }
+      ],
+      "process_peak_rss_bytes": 407584768,
+      "seconds": 10.684146721003344,
+      "updates": 4
+    },
+    "tiled_batched": {
+      "adapter_sha256": "71fe030b0c2158d419c161fe8d5478de4b13da8fca07341896ba7057c7687f4c",
+      "base_content_sha256": "f885b073dc97251ad9c7fd4703c7e70649eb227cfad9f22b750a4e51945884c7",
+      "eval_batches": {
+        "training_eval": {
+          "calls": 4,
+          "examples": 8,
+          "max_examples": 2
+        },
+        "validation_eval": {
+          "calls": 3,
+          "examples": 5,
+          "max_examples": 2
+        }
+      },
+      "lora_execution": "factorized-v1",
+      "loss_execution": {
+        "eval_examples": 2,
+        "mode": "bounded-frozen-head-v1",
+        "tile_rows": 16
+      },
+      "loss_tiles": {
+        "post_update": {
+          "calls": 32,
+          "max_tile_rows": 16,
+          "projected_rows": 512
+        },
+        "training": {
+          "calls": 64,
+          "max_tile_rows": 16,
+          "projected_rows": 1024
+        },
+        "training_eval": {
+          "calls": 32,
+          "max_tile_rows": 16,
+          "projected_rows": 512
+        },
+        "validation_eval": {
+          "calls": 20,
+          "max_tile_rows": 16,
+          "projected_rows": 320
+        }
+      },
+      "metrics": [
+        {
+          "epoch": 1,
+          "training_loss": 12.418999960256178,
+          "validation_loss": 12.432141681050146
+        }
+      ],
+      "process_peak_rss_bytes": 407302144,
+      "seconds": 11.70969807698566,
+      "updates": 4
+    }
+  },
+  "rtol": 2e-05,
+  "runtime_enabled": true,
+  "same_base": true,
+  "tile_rows": 16
+}

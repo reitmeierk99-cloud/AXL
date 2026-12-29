@@ -35,6 +35,38 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 native CPU full-vocabulary memory evidence
+
+**Change.** Qualify the existing four native adapter execution routes on the
+same synthetic full-vocabulary fixture, with actual packed weights.
+
+**Syntax.** No change. Reproduce with
+`python -B -m verification.native_memory_gate` (Linux CPU).
+
+**Semantics and pitfalls.** 32-block reduced width 16, synthetic FP32
+248,320-row tied embedding, 64 positions, eight train/five validation
+examples, batch two, one epoch. Four fresh real CLI processes, no vendor
+weights. Whole-process peak RSS includes model load, four updates,
+epoch evaluation and artifact export; not a CUDA or isolated allocator peak.
+
+**Files.** `verification/native_memory_gate.py`, tests, receipt, verification
+README and [design](design/Native_CPU_Memory_Qualification.md).
+
+**Verified.** Dense 1659.55 MiB, factorized 1659.44 MiB, tiled 388.70 MiB,
+tiled plus example batching 388.43 MiB, 76.59% observed reduction versus
+dense. Same four updates, unchanged source/base content; all 1,600 final
+factors within atol 2e-6/rtol 2e-5, max absolute difference 3.65e-7;
+epoch losses within tolerance, max 6.66e-7. Actual projection tiles at most
+16 rows, validation 320 rows including inactive examples, evaluation at
+most two examples per call. Full pinned Python 3.12.14/PyTorch 2.7.1+cpu
+suite: 381 tests in 468.887s, 377 passed, four optional skips, exit zero;
+zero recorded Python socket attempts (not OS isolation).
+
+**UNVERIFIED.** Full pretrained-model or accelerator fit, generalization,
+isolated allocation peaks, other contexts and hardware; no cross-hardware
+speed claim.
+
+
 ### 2026-12-29 — Candidate 0.45 example-batched epoch loss
 
 **Change.** Bound the hidden prefix during epoch evaluation independently

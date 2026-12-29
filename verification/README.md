@@ -8,3 +8,5 @@ docker run --rm --network none -v "${PWD}:/src:ro" axl-verify sh -ec 'cp -a /src
 ```
 
 Use a normal checkout with its own .git directory. On PowerShell the same commands work with Docker Desktop in Linux-container mode. The private copy lets tests create temporary files and protects the checkout. Python socket attempts are denied and logged with the active test and traceback. The network namespace also isolates native subprocesses and interpreters run with site initialization disabled. Native connection attempts are isolated but are outside the Python audit log. The final JSON includes test counts, skips, failures, errors and recorded attempts. Optional vendor-reference tests use the separately declared qwen-text and qwen-reference extras and their local assets. Install these only for a separate optional verification run.
+
+For the synthetic full-vocabulary native CPU training memory comparison (not CUDA or pretrained-model qualification), see [Native CPU Memory Qualification](../design/Native_CPU_Memory_Qualification.md).
