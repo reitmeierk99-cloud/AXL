@@ -233,6 +233,7 @@ def options(argv):
     for action_parser in (build,probe):
         action_parser.add_argument("--factorized-lora",action="store_true",help="Opt in to checked CPU factorized LoRA projection training")
         action_parser.add_argument("--bounded-loss-rows",type=int,help="Limit frozen tied-head vocabulary loss to this many token rows; requires --factorized-lora")
+        action_parser.add_argument("--bounded-eval-examples",type=int,help="Bound epoch evaluation to this many examples; requires bounded vocabulary loss and a proven sample-independent prefix")
     probe.add_argument("--resume",type=Path)
     probe.add_argument("--target",default="torch-cpu")
     doctor = actions.add_parser("doctor",help="Exercise a CPU backend or check CUDA hardware readiness")
@@ -358,6 +359,10 @@ def command(opt):
                                     "commands":["build","probe"],"backend":"torch-cpu",
                                     "scope":"sole masked CE of frozen tied-head projection; requires factorized LoRA; no separate metric",
                                     "device_fit_verified":False},
+                    eval_execution={"default":"whole-split","flag":"--bounded-eval-examples",
+                                    "commands":["build","probe"],"backend":"torch-cpu",
+                                    "scope":"epoch loss only; sample-independent checked prefix; requires bounded loss",
+                                    "device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),
@@ -479,6 +484,9 @@ def compiled_command(opt,reader,program,revision=None):
         from .recipe import inheritance_report
         report.update(inheritance_report(reader, report["recipe"]))
         return report
+    if getattr(opt,"bounded_eval_examples",None) is not None:
+        if opt.bounded_eval_examples<=0 or opt.bounded_loss_rows is None:
+            raise Fault("E-EVAL-GATE","Positive evaluation examples require --bounded-loss-rows.")
     if getattr(opt,"bounded_loss_rows",None) is not None:
         from .targets import read_target
         if opt.bounded_loss_rows<=0 or not opt.factorized_lora or read_target(opt.target)[0]!="torch-cpu" or opt.stream_text:

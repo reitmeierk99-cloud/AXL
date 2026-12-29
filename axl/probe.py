@@ -85,7 +85,8 @@ def run(opt,reader,program):
     options = SimpleNamespace(source=opt.source,recipe=plan["recipe"],model_out=None,adapter_out=None,
                               checkpoint=None,resume=opt.resume,max_steps=1,probe_observer=observer,
                               stream_text=getattr(opt,"stream_text",False),factorized_lora=getattr(opt,"factorized_lora",False),
-                              bounded_loss_rows=getattr(opt,"bounded_loss_rows",None))
+                              bounded_loss_rows=getattr(opt,"bounded_loss_rows",None),
+                              bounded_eval_examples=getattr(opt,"bounded_eval_examples",None))
     torch,env = environment()
     result = build(options, reader, program, torch, env)
     if result.get("status") != "executed":

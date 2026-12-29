@@ -216,7 +216,7 @@ def build(opt, reader, program, torch, env):
         from .bounded_loss import BoundedLossPlan
         if not factorized or not recipe.adapter or recipe.corpus or recipe.metric or getattr(opt,"checkpoint_study",None) or getattr(opt,"stream_text",False):
             raise Fault("E-LOSS-GATE","Bounded loss requires ordinary factorized adapter training without a separate metric.")
-        loss_plan = BoundedLossPlan(program,program[recipe.loss],reader.adapters[recipe.adapter],tile_rows)
+        loss_plan = BoundedLossPlan(program,program[recipe.loss],reader.adapters[recipe.adapter],tile_rows,eval_examples=getattr(opt,"bounded_eval_examples",None))
     if factorized:
         from .factorized_lora import FactorizedPlan
         if not recipe.adapter or recipe.corpus or getattr(opt,"checkpoint_study",None):
@@ -277,5 +277,6 @@ def build(opt, reader, program, torch, env):
         result = dict(step=result["step"],model_step=result["model_step"],complete=result["complete"],
                       selected=choice.get("best"),early_stopped=choice.get("early_stopped",False),
                       **({"lora_execution":result["lora_execution"]} if "lora_execution" in result else {}),
-                      **({"loss_execution":result["loss_execution"],"loss_tiles":result["loss_tiles"]} if "loss_execution" in result else {}))
+                      **({"loss_execution":result["loss_execution"],"loss_tiles":result["loss_tiles"]} if "loss_execution" in result else {}),
+                      **({"eval_batches":result["eval_batches"]} if "eval_batches" in result else {}))
     return dict(recipe=name, **{key:str(model.resolve()) if result["model_step"] is not None else None}, **result)

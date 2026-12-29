@@ -464,7 +464,7 @@ def _fit(opt, reader, program, torch, env, store):
             if observer:
                 return dict(observer.finish(observed,step,result,velocity=velocity,adamw=adamw,pending=pending),
                             **({"lora_execution":MODE} if projection_plans else {}),
-                            **({"loss_execution":loss_plan.signature,"loss_tiles":loss_plan.tiles} if loss_plan else {}))
+                            **(loss_plan.report() if loss_plan else {}))
             if audit:
                 trace.append(dict(**({'initial_weights':initial_weights} if initial_weights is not None else {}),
                                   learning_rates={n:rate*rates.get(n,1.) for n in opt.trainable},
@@ -486,7 +486,7 @@ def _fit(opt, reader, program, torch, env, store):
                         return split.measure(entry,program,reader,torch,opt.batch_size,effective_args)
                     args = effective_args(entry,list(split.args.values()))
                     if loss_plan:
-                        return loss_plan.evaluate(program,entry,args,params,torch,reader,weight_checks=weight_checks,stage=stage).item()
+                        return loss_plan.measure(program,entry,args,params,torch,reader,weight_checks=weight_checks,stage=stage)
                     factorized = projection_plans[entry.name].bind(args,params,torch) if projection_plans else None
                     return execute(program,entry,args,torch,reader,scores=counts,factorized=factorized).item()
                 losses = {key: measure(fn,split,stage=key.replace("_loss","_eval"))
@@ -522,7 +522,7 @@ def _fit(opt, reader, program, torch, env, store):
                      inherited_text=parent.get("text_contract") if parent else None)
     return dict(step=step,model_step=model_step,sampler=sampler,
                 **({"lora_execution":MODE} if projection_plans else {}),
-                **({"loss_execution":loss_plan.signature,"loss_tiles":loss_plan.tiles} if loss_plan else {}), complete=step==schedule.total or bool(choice and choice.stopped), next=cursor(seen),
+                **(loss_plan.report() if loss_plan else {}), complete=step==schedule.total or bool(choice and choice.stopped), next=cursor(seen),
                 **({"selection":choice.report()} if choice else {}),**({"updates":trace} if trace else {}),
                 **({"shards":dict(input_bytes=data.bytes+valid.bytes,max_shard_bytes=data.limit,
                                   largest_shard_bytes=max(data.peak_bytes,valid.peak_bytes))} if sharded else {}),

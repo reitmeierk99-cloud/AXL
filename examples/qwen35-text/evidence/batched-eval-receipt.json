@@ -1,0 +1,98 @@
+{
+  "actual_gpu_verified": false,
+  "atol": 2e-06,
+  "batch_scan_negative": {
+    "joint_ce": 0.22009484928059772,
+    "rejected": true,
+    "separate_ce": 0.31326168751822286
+  },
+  "batched": [
+    {
+      "epoch": 1,
+      "training_loss": 3.727342906751131,
+      "validation_loss": 3.7687079111735025
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.692388735319439,
+      "validation_loss": 3.75920041402181
+    }
+  ],
+  "device_fit_verified": false,
+  "entirely_inactive_validation_examples": 2,
+  "environment": {
+    "python": "3.12.14",
+    "threads": 1,
+    "torch": "2.7.1+cpu"
+  },
+  "eval_batches": {
+    "training_eval": {
+      "calls": 6,
+      "examples": 10,
+      "max_examples": 2
+    },
+    "validation_eval": {
+      "calls": 4,
+      "examples": 6,
+      "max_examples": 2
+    }
+  },
+  "eval_examples": 2,
+  "exact_resume": true,
+  "fit_batch": 2,
+  "fixture": "synthetic 32-block width16 vocab43",
+  "frozen_base": true,
+  "long_sequence_tokens_tested": 10,
+  "loss_tiles": {
+    "post_update": {
+      "calls": 20,
+      "max_tile_rows": 3,
+      "projected_rows": 60
+    },
+    "training": {
+      "calls": 40,
+      "max_tile_rows": 3,
+      "projected_rows": 120
+    },
+    "training_eval": {
+      "calls": 20,
+      "max_tile_rows": 3,
+      "projected_rows": 60
+    },
+    "validation_eval": {
+      "calls": 12,
+      "max_tile_rows": 3,
+      "projected_rows": 36
+    }
+  },
+  "merged_reload": true,
+  "peak_memory_verified": false,
+  "pretrained_full_model_verified": false,
+  "rtol": 2e-05,
+  "selected_factors_equal": true,
+  "selected_step": 3,
+  "sequence_tokens": 6,
+  "suite": {
+    "exit_code": 0,
+    "optional_skips": 4,
+    "passed": 375,
+    "python_socket_attempts": 0,
+    "ran": 379,
+    "seconds": 481.499
+  },
+  "tile_rows": 3,
+  "train_examples": 5,
+  "validation_examples": 3,
+  "whole": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7273426055908203,
+      "validation_loss": 3.7687079906463623
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.6923885345458984,
+      "validation_loss": 3.75920033454895
+    }
+  ]
+}

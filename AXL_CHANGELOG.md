@@ -35,6 +35,41 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 example-batched epoch loss
+
+**Change.** Bound the hidden prefix during epoch evaluation independently
+of training batch and vocabulary tile size.
+
+**Syntax.** Add `--bounded-eval-examples N` to the existing bounded-loss
+build or probe command. Positive N, required on matching resume. Probe
+does not perform epoch evaluation.
+
+**Semantics and pitfalls.** Require a narrow checked sample-independent
+leading-B prefix, propagate argument dependency through calls, reject
+batch mixing and unknown layout/operations. Sum each example batch's active
+token loss numerator and active count, including finite projection of
+entirely masked batches; reject a wholly inactive split. Report actual
+example counts by stage. Selection uses new epoch losses with numerical
+tolerance, not cross-mode byte equivalence. Full-split default and previous
+checkpoint signatures stay unchanged; held-out scoring remains dense.
+See [design](design/Bounded_Epoch_Evaluation.md).
+
+**Files.** Typed evaluation proof, bounded loss, CLI, recipe/dataset/probe,
+generated capabilities, reference, tests, design and receipt.
+
+**Verified.** Native synthetic 32-block Qwen example batching (five train,
+three validation examples, first two validation examples wholly inactive),
+actual maximum two examples per epoch call, numerical loss parity, earlier
+selected step retained, same-mode fresh-process resume and dense reload
+exact, batch scan rejected, ten-token delta-block evaluation tested.
+Pinned Python 3.12.14/Torch 2.7.1+cpu, one thread:
+`python -B -m unittest discover -s tests -v` ran 379 tests in 481.499s,
+375 passed, four optional vendor-reference skips, exit 0. Instrumented
+Python socket audit zero attempts (not OS-level isolation).
+
+**UNVERIFIED.** Actual peak memory, full pretrained model, CUDA and GPU fit.
+
+
 ### 2026-12-29 — Candidate 0.45 native bounded frozen-head loss
 
 **Change.** Apply the qualified recomputed vocabulary loss in the real

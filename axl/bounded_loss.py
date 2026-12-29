@@ -9,7 +9,7 @@ def _gate(message):
     raise Fault("E-LOSS-GATE", message, "execute")
 
 
-def _prepare(hidden, head, targets, mask, chunk):
+def _prepare(hidden, head, targets, mask, chunk, *, allow_empty=False):
     torch = load_torch()
     if (type(chunk) is not int or chunk <= 0 or hidden.ndim != 3 or head.ndim != 2
             or hidden.shape[-1] != head.shape[0] or head.shape[1] == 0
@@ -26,7 +26,7 @@ def _prepare(hidden, head, targets, mask, chunk):
     active = mask.reshape(-1).bool()
     labels = targets.reshape(-1)
     count = int(active.sum().item())
-    if count == 0:
+    if count == 0 and not allow_empty:
         raise Fault("E-EMPTY", "Classification requires nonempty rows and classes.", "execute")
     valid_ids(labels[active], head.shape[1])
     return hidden.reshape(-1, hidden.shape[-1]), labels, active, count
@@ -51,14 +51,18 @@ def _tile_sum(x, w, y, active, observe):
     return torch.nn.functional.cross_entropy(logits[active], y[active], reduction="sum")
 
 
-def _sum_tiles(x, w, y, active, count, chunk, observe):
-    torch = load_torch()
+def _tile_total(x, w, y, active, chunk, observe):
     total = x.new_zeros(())
     for i in range(0, len(x), chunk):
         result = _tile_sum(x[i:i+chunk], w, y[i:i+chunk], active[i:i+chunk], observe)
         if result is not None:
             total = total + result
-    loss = total / count
+    return total
+
+
+def _sum_tiles(x, w, y, active, count, chunk, observe):
+    torch = load_torch()
+    loss = _tile_total(x,w,y,active,chunk,observe) / count
     if not torch.isfinite(loss).item():
         raise Fault("E-NUMERIC", "Nonfinite floating-point result.", "execute")
     return loss
@@ -97,6 +101,17 @@ def bounded_loss(hidden, head, targets, mask, chunk, *, observe=None):
 
     return RecomputedLoss.apply(x, head, y, active)
 
+def bounded_eval_sum(hidden, head, targets, mask, chunk, *, observe=None):
+    """No-grad numerator and active count, including a wholly inactive batch."""
+    torch = load_torch()
+    if torch.is_grad_enabled():
+        _gate("Evaluation sum requires no-grad execution.")
+    x,y,active,count = _prepare(hidden,head,targets,mask,chunk,allow_empty=True)
+    total = _tile_total(x,head,y,active,chunk,observe)
+    if not torch.isfinite(total).item():
+        raise Fault("E-NUMERIC","Nonfinite floating-point result.","execute")
+    return total.item(),count
+
 
 MODE = "bounded-frozen-head-v1"
 
@@ -107,7 +122,7 @@ class BoundedLossPlan:
     All other instructions execute via the checked native factorized prefix.
     This is deliberately not arbitrary graph fusion or a whole-model memory cap.
     """
-    def __init__(self, program, loss, adapter, tile_rows):
+    def __init__(self, program, loss, adapter, tile_rows, *, eval_examples=None):
         from .factorized_lora import FactorizedPlan
         if type(tile_rows) is not int or tile_rows <= 0:
             _gate("Bounded vocabulary loss needs a positive token-row tile.")
@@ -167,11 +182,23 @@ class BoundedLossPlan:
         self.field,self.head_shape,self.tile_rows=field_name,field.result,tile_rows
         self.signature=dict(mode=MODE,tile_rows=tile_rows)
         self.tiles={}
+        self.eval_examples=eval_examples
+        self.eval_batches={}
+        if eval_examples is not None:
+            from .eval_batching import prove_example_independence
+            if type(eval_examples) is not int or eval_examples<=0:
+                raise Fault("E-EVAL-GATE","Evaluation example limit must be positive.")
+            prove_example_independence(checked,prefix)
+            if any(t!=list(loss.params.values())[1] for t in list(loss.params.values())[2:]):
+                raise Fault("E-EVAL-GATE","Evaluation labels and mask must share the input axes.")
+            self.signature["eval_examples"]=eval_examples
 
-    def evaluate(self,program,entry,args,factors,torch,reader,*,weight_checks=None,stage):
+    def evaluate(self,program,entry,args,factors,torch,reader,*,weight_checks=None,stage,eval_sum=False):
         from .runtime import execute, float_dtype, execution_device
         if program is not self.program or entry is not self.loss or len(args)!=4:
             _gate("Bounded loss proof does not match the bound entry.")
+        if eval_sum and (torch.is_grad_enabled() or self.eval_examples is None or len(args[1])>self.eval_examples):
+            raise Fault("E-EVAL-GATE","Evaluation batch requires no-grad execution within the proven limit.","execute")
         if not isinstance(args[0],dict) or self.field not in args[0]:
             _gate("Missing tied output embedding.")
         head=args[0][self.field]
@@ -197,4 +224,40 @@ class BoundedLossPlan:
             stats["calls"]+=1
             stats["max_tile_rows"]=max(stats["max_tile_rows"],rows)
             stats["projected_rows"]+=rows
+        if eval_sum:
+            stats=self.eval_batches.setdefault(stage,dict(calls=0,max_examples=0,examples=0))
+            n=len(args[1])
+            stats["calls"]+=1
+            stats["max_examples"]=max(stats["max_examples"],n)
+            stats["examples"]+=n
+            return bounded_eval_sum(hidden,head.transpose(0,1),args[2],args[3],self.tile_rows,observe=observe)
         return bounded_loss(hidden,head.transpose(0,1),args[2],args[3],self.tile_rows,observe=observe)
+
+    def measure(self,program,entry,args,factors,torch,reader,*,weight_checks=None,stage):
+        import math
+        if self.eval_examples is None:
+            return self.evaluate(program,entry,args,factors,torch,reader,weight_checks=weight_checks,stage=stage).item()
+        totals=[]
+        count=0
+        for i in range(0,len(args[1]),self.eval_examples):
+            batch=[args[0],*(v[i:i+self.eval_examples] for v in args[1:])]
+            total,n=self.evaluate(program,entry,batch,factors,torch,reader,
+                                  weight_checks=weight_checks,stage=stage,eval_sum=True)
+            totals.append(total)
+            count+=n
+        if not count:
+            raise Fault("E-EMPTY","Classification requires nonempty rows and classes.","execute")
+        try:
+            total=math.fsum(totals)
+        except OverflowError:
+            raise Fault("E-NUMERIC","Nonfinite floating-point result.","execute") from None
+        if total>torch.finfo(args[0][self.field].dtype).max:
+            raise Fault("E-NUMERIC","Nonfinite floating-point result.","execute")
+        loss=total/count
+        if not math.isfinite(loss):
+            raise Fault("E-NUMERIC","Nonfinite floating-point result.","execute")
+        return loss
+
+    def report(self):
+        return dict(loss_execution=self.signature,loss_tiles=self.tiles,
+                    **({"eval_batches":self.eval_batches} if self.eval_examples is not None else {}))
