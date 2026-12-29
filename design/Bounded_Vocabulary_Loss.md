@@ -1,7 +1,9 @@
 # Candidate 0.45: bounded vocabulary loss qualification
 
-**Status:** verification-only, first-order CPU experiment; no new AXL syntax,
-no production training option, no CUDA or full-model fit claim.
+**Historical qualification:** first-order CPU experiment; at the time no
+production training option was enabled. The tested primitive is now shared
+with the separately [qualified opt-in runtime](Bounded_Loss_Runtime.md).
+No CUDA or full-model fit claim.
 
 The pinned Qwen3.5-4B text graph has an output vocabulary of 248,320 and
 a tied embedding. A full FP32 projection buffer needs about 121.25 MiB
@@ -84,7 +86,7 @@ in this single cold run. These are synthetic CPU process measurements only;
 the true Qwen hidden width is 2560, and full parameter/activation/optimizer
 allocation is excluded. Do not extrapolate this to VRAM or throughput.
 
-## Next integration gate
+## Integration gate identified by this experiment
 
 An opt-in native path needs a checked typed graph-use proof or explicit
 generic operator, production training and evaluation coverage with larger

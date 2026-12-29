@@ -210,6 +210,13 @@ def build(opt, reader, program, torch, env):
     recipe = reader.recipes[name]
     factorized = getattr(opt,"factorized_lora",False)
     plans = None
+    loss_plan = None
+    tile_rows = getattr(opt,"bounded_loss_rows",None)
+    if tile_rows is not None:
+        from .bounded_loss import BoundedLossPlan
+        if not factorized or not recipe.adapter or recipe.corpus or recipe.metric or getattr(opt,"checkpoint_study",None) or getattr(opt,"stream_text",False):
+            raise Fault("E-LOSS-GATE","Bounded loss requires ordinary factorized adapter training without a separate metric.")
+        loss_plan = BoundedLossPlan(program,program[recipe.loss],reader.adapters[recipe.adapter],tile_rows)
     if factorized:
         from .factorized_lora import FactorizedPlan
         if not recipe.adapter or recipe.corpus or getattr(opt,"checkpoint_study",None):
@@ -239,7 +246,7 @@ def build(opt, reader, program, torch, env):
                                    if recipe.optimizer=="adamw" else None,
                              max_steps=opt.max_steps, checkpoint=opt.checkpoint, resume=opt.resume, model_out=model,
                              metric=recipe.metric,controls=recipe,max_batches=getattr(opt,"max_batches",None),
-                             stream_text=getattr(opt,"stream_text",False),projection_plans=plans,
+                             stream_text=getattr(opt,"stream_text",False),projection_plans=plans,loss_plan=loss_plan,
                              capture_history=False,trace_updates=getattr(opt,"trace_updates",False),
                              audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer,checkpoint_study=study)
     if recipe.from_weights:
@@ -269,5 +276,6 @@ def build(opt, reader, program, torch, env):
         choice = result.get("selection",{})
         result = dict(step=result["step"],model_step=result["model_step"],complete=result["complete"],
                       selected=choice.get("best"),early_stopped=choice.get("early_stopped",False),
-                      **({"lora_execution":result["lora_execution"]} if "lora_execution" in result else {}))
+                      **({"lora_execution":result["lora_execution"]} if "lora_execution" in result else {}),
+                      **({"loss_execution":result["loss_execution"],"loss_tiles":result["loss_tiles"]} if "loss_execution" in result else {}))
     return dict(recipe=name, **{key:str(model.resolve()) if result["model_step"] is not None else None}, **result)

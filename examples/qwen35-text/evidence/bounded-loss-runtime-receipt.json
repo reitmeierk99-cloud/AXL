@@ -1,0 +1,68 @@
+{
+  "actual_gpu_verified": false,
+  "atol": 2e-06,
+  "bounded_metrics": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7273426055908203,
+      "validation_loss": 3.7684991359710693
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.6923885345458984,
+      "validation_loss": 3.7611382007598877
+    }
+  ],
+  "dense_metrics": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7273426055908203,
+      "validation_loss": 3.768498420715332
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.6923885345458984,
+      "validation_loss": 3.761138677597046
+    }
+  ],
+  "device_fit_verified": false,
+  "environment": {
+    "python": "3.12.14",
+    "threads": 1,
+    "torch": "2.7.1+cpu"
+  },
+  "exact_resume": true,
+  "fit_batch": 2,
+  "fixture": "synthetic 32-block width16 vocab43",
+  "frozen_base": true,
+  "merged_reload_exact": true,
+  "mode": "bounded-frozen-head-v1",
+  "pretrained_full_model_verified": false,
+  "rtol": 2e-05,
+  "tile_rows": 3,
+  "tiles": {
+    "post_update": {
+      "calls": 20,
+      "max_tile_rows": 3,
+      "projected_rows": 60
+    },
+    "training": {
+      "calls": 40,
+      "max_tile_rows": 3,
+      "projected_rows": 120
+    },
+    "training_eval": {
+      "calls": 20,
+      "max_tile_rows": 3,
+      "projected_rows": 60
+    },
+    "validation_eval": {
+      "calls": 12,
+      "max_tile_rows": 3,
+      "projected_rows": 36
+    }
+  },
+  "training_examples": 5,
+  "updates": 6,
+  "validation_examples": 3
+}

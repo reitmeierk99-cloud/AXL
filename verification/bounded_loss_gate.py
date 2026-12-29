@@ -1,6 +1,6 @@
 """CPU qualification only: frozen tied vocabulary projection and masked CE.
 
-No AXL operator or training route is enabled by this experiment. The candidate
+The benchmark calls the same primitive as the opt-in runtime. The candidate
 recomputes logits one token-row tile at a time in backward; it never saves the
 full logits or requests gradients for the frozen head.
 """
@@ -15,102 +15,12 @@ import sys
 import tempfile
 import time
 
-from axl.ir import Fault, masked_cross_entropy, valid_ids
+from axl.ir import Fault, masked_cross_entropy
 from axl.runtime import load_torch
 from verification.factorized_lora_gate import ATOL, RTOL, _compare, _rss
 
 
-def _gate(message):
-    raise Fault("E-LOSS-GATE", message, "execute")
-
-
-def _prepare(hidden, head, targets, mask, chunk):
-    torch = load_torch()
-    if (type(chunk) is not int or chunk <= 0 or hidden.ndim != 3 or head.ndim != 2
-            or hidden.shape[-1] != head.shape[0] or head.shape[1] == 0
-            or mask.shape != hidden.shape[:2] or targets.shape != mask.shape
-            or targets.dtype != torch.int64 or mask.dtype != torch.int64
-            or hidden.dtype not in (torch.float32, torch.float64)
-            or head.dtype != hidden.dtype or head.requires_grad
-            or any(x.device.type != "cpu" for x in (hidden, head, targets, mask))):
-        _gate("Expected CPU [B,T,H] hidden, frozen [H,V] head, i64 [B,T] labels/mask and positive row tile.")
-    if hidden.untyped_storage().data_ptr() == head.untyped_storage().data_ptr():
-        _gate("Hidden and head must not alias.")
-    if ((mask != 0) & (mask != 1)).any().item():
-        raise Fault("E-MASK", "Token mask entries must be 0 or 1.", "execute")
-    active = mask.reshape(-1).bool()
-    labels = targets.reshape(-1)
-    count = int(active.sum().item())
-    if count == 0:
-        raise Fault("E-EMPTY", "Classification requires nonempty rows and classes.", "execute")
-    valid_ids(labels[active], head.shape[1])
-    return hidden.reshape(-1, hidden.shape[-1]), labels, active, count
-
-
-def _project(x, head, observe):
-    torch = load_torch()
-    logits = x @ head
-    if observe is not None:
-        observe(logits)
-    if not torch.isfinite(logits).all().item():
-        raise Fault("E-NUMERIC", "Nonfinite floating-point result.", "execute")
-    return logits
-
-
-def _tile_sum(x, w, y, active, observe):
-    torch = load_torch()
-    # Even entirely inactive tiles need the finite-projection check.
-    logits = _project(x, w, observe)
-    if not active.any().item():
-        return None
-    return torch.nn.functional.cross_entropy(logits[active], y[active], reduction="sum")
-
-
-def _sum_tiles(x, w, y, active, count, chunk, observe):
-    torch = load_torch()
-    total = x.new_zeros(())
-    for i in range(0, len(x), chunk):
-        result = _tile_sum(x[i:i+chunk], w, y[i:i+chunk], active[i:i+chunk], observe)
-        if result is not None:
-            total = total + result
-    loss = total / count
-    if not torch.isfinite(loss).item():
-        raise Fault("E-NUMERIC", "Nonfinite floating-point result.", "execute")
-    return loss
-
-
-def bounded_loss(hidden, head, targets, mask, chunk, *, observe=None):
-    """Differentiate hidden only; first-order CPU experiment, frozen head view."""
-    torch = load_torch()
-    x, y, active, count = _prepare(hidden, head, targets, mask, chunk)
-    if not torch.is_grad_enabled() or not x.requires_grad:
-        return _sum_tiles(x, head, y, active, count, chunk, observe)
-
-    class RecomputedLoss(torch.autograd.Function):
-        @staticmethod
-        def forward(ctx, flat, weight, labels, selected):
-            ctx.save_for_backward(flat, weight, labels, selected)
-            return _sum_tiles(flat, weight, labels, selected, count, chunk, observe)
-
-        @staticmethod
-        @torch.autograd.function.once_differentiable
-        def backward(ctx, upstream):
-            flat, weight, labels, selected = ctx.saved_tensors
-            gradient = torch.zeros_like(flat)
-            for i in range(0, len(flat), chunk):
-                a = selected[i:i+chunk]
-                if not a.any().item():
-                    continue
-                with torch.enable_grad():
-                    local = flat[i:i+chunk].detach().requires_grad_()
-                    cost = _tile_sum(local, weight, labels[i:i+chunk], a, observe)
-                    g, = torch.autograd.grad(cost, local, upstream / count)
-                gradient[i:i+chunk] = g
-            if not torch.isfinite(gradient).all().item():
-                raise Fault("E-NUMERIC", "Nonfinite floating-point gradient.", "execute")
-            return gradient, None, None, None
-
-    return RecomputedLoss.apply(x, head, y, active)
+from axl.bounded_loss import bounded_loss, _prepare, _project, _sum_tiles
 
 
 def _dense(hidden, head, targets, mask, observe):

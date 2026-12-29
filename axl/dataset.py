@@ -272,6 +272,9 @@ def _fit(opt, reader, program, torch, env, store):
     parent = lineage = None
     adapter = getattr(opt,"adapter",None)
     projection_plans = getattr(opt,"projection_plans",None)
+    loss_plan = getattr(opt,"loss_plan",None)
+    if loss_plan and (not adapter or not projection_plans or store):
+        raise Fault("E-LOSS-GATE","Bounded loss requires ordinary factorized adapter training.")
     if projection_plans:
         from .factorized_lora import MODE
         if not adapter or store:
@@ -343,6 +346,10 @@ def _fit(opt, reader, program, torch, env, store):
     if adapter:
         signature["adapter"] = adapter.contract()
     sharded = isinstance(data,ShardedSplit)
+    if loss_plan:
+        if sharded:
+            raise Fault("E-LOSS-GATE","Bounded loss does not support sharded splits.")
+        signature["loss_execution"] = loss_plan.signature
     if projection_plans:
         if sharded:
             raise Fault("E-FACTOR-GATE","Factorized LoRA does not support sharded splits.")
@@ -443,7 +450,7 @@ def _fit(opt, reader, program, torch, env, store):
                         effective_args=effective_args if adapter else None,prepare_update=collect if pending or observer else None,
                         lr_scales=rates,weight_checks=weight_checks,
                         observe_loss=observer.loss_tensors if observer else None,
-                        projection_plan=projection_plans[fn.name] if projection_plans else None)
+                        projection_plan=projection_plans[fn.name] if projection_plans else None,loss_plan=loss_plan)
         if study and study.exposure.active:
             study.exposure.observe(indices.tolist())
         if flush:
@@ -456,7 +463,8 @@ def _fit(opt, reader, program, torch, env, store):
                     checkpoint(study.folder/"selected.axlc")
             if observer:
                 return dict(observer.finish(observed,step,result,velocity=velocity,adamw=adamw,pending=pending),
-                            **({"lora_execution":MODE} if projection_plans else {}))
+                            **({"lora_execution":MODE} if projection_plans else {}),
+                            **({"loss_execution":loss_plan.signature,"loss_tiles":loss_plan.tiles} if loss_plan else {}))
             if audit:
                 trace.append(dict(**({'initial_weights':initial_weights} if initial_weights is not None else {}),
                                   learning_rates={n:rate*rates.get(n,1.) for n in opt.trainable},
@@ -471,15 +479,17 @@ def _fit(opt, reader, program, torch, env, store):
                                 loss=result["loss"], after=result["after"]))
         if end_epoch and ((epoch+1)%every==0 or epoch+1==opt.epochs):
             with torch.no_grad(), phase("evaluation"):
-                def measure(entry,split,counts=None):
+                def measure(entry,split,counts=None,stage=None):
                     if store:
                         return split.measure(entry,program,reader,torch,opt.batch_size,effective_args,counts)
                     if sharded:
                         return split.measure(entry,program,reader,torch,opt.batch_size,effective_args)
                     args = effective_args(entry,list(split.args.values()))
+                    if loss_plan:
+                        return loss_plan.evaluate(program,entry,args,params,torch,reader,weight_checks=weight_checks,stage=stage).item()
                     factorized = projection_plans[entry.name].bind(args,params,torch) if projection_plans else None
                     return execute(program,entry,args,torch,reader,scores=counts,factorized=factorized).item()
-                losses = {key: measure(fn,split)
+                losses = {key: measure(fn,split,stage=key.replace("_loss","_eval"))
                           for key, split in (("training_loss", data), ("validation_loss", valid))}
                 if getattr(opt,"metric",None):
                     for key, split in (("training",data),("validation",valid)):
@@ -511,7 +521,8 @@ def _fit(opt, reader, program, torch, env, store):
         export_model(opt.model_out, reader, fn, data.args, env, model_step,text_spec=spec,lineage=lineage,
                      inherited_text=parent.get("text_contract") if parent else None)
     return dict(step=step,model_step=model_step,sampler=sampler,
-                **({"lora_execution":MODE} if projection_plans else {}), complete=step==schedule.total or bool(choice and choice.stopped), next=cursor(seen),
+                **({"lora_execution":MODE} if projection_plans else {}),
+                **({"loss_execution":loss_plan.signature,"loss_tiles":loss_plan.tiles} if loss_plan else {}), complete=step==schedule.total or bool(choice and choice.stopped), next=cursor(seen),
                 **({"selection":choice.report()} if choice else {}),**({"updates":trace} if trace else {}),
                 **({"shards":dict(input_bytes=data.bytes+valid.bytes,max_shard_bytes=data.limit,
                                   largest_shard_bytes=max(data.peak_bytes,valid.peak_bytes))} if sharded else {}),

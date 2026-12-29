@@ -393,7 +393,7 @@ def gradients(loss,leaves,selected,torch):
 
 def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch, reader,
           *, momentum=0.0, velocity=None, effective_args=None,adamw=None,report_gradients=True,prepare_update=None,lr_scales=None,
-          weight_checks=None, observe_loss=None, projection_plan=None):
+          weight_checks=None, observe_loss=None, projection_plan=None, loss_plan=None):
     if fn.result not in (None,()):
         raise Fault("E-LOSS", "Loss must return a scalar or a rank-zero tensor.","train")
     select(trainable,leaves)
@@ -404,13 +404,15 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
             raise Fault("E-GRAD-DTYPE",f"Integer leaf {name} has no gradient.","train")
         leaves[name].requires_grad_(True)
     history = []
-    def forward():
+    def forward(stage):
         inputs = effective_args(fn,args) if effective_args else args
         with phase("forward"):
+            if loss_plan:
+                return loss_plan.evaluate(program,fn,inputs,leaves,torch,reader,weight_checks=weight_checks,stage=stage)
             factorized = projection_plan.bind(inputs,leaves,torch) if projection_plan is not None else None
             return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks,factorized=factorized)
     for n in range(start+1,start+steps+1):
-        loss = forward()
+        loss = forward("training")
         before = loss.item()
         with phase("backward"):
             grads = gradients(loss,leaves,selected,torch)
@@ -432,7 +434,7 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
                 if not finite:
                     raise Fault("E-NUMERIC", f"Nonfinite optimizer update for {name}.", "train")
         with torch.no_grad():
-            after = forward()
+            after = forward("post_update")
         if observe_loss:
             observe_loss(loss, after)
         record = dict(step=n,loss=before,after=after.item())

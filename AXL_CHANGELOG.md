@@ -35,6 +35,41 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 native bounded frozen-head loss
+
+**Change.** Apply the qualified recomputed vocabulary loss in the real
+factorized training/evaluation runtime, without changing model source.
+
+**Syntax.** `axl build SOURCE --recipe NAME --factorized-lora --bounded-loss-rows N`
+or the same flags for `axl probe`. N is a positive maximum token-row tile.
+Resume requires the same mode and N; ordinary execution remains unchanged.
+
+**Semantics and pitfalls.** Check exact sole masked CE consumer and final
+tied-head matmul, original embedding field use and actual frozen storage.
+Execute the hidden prefix via the native checked factorized plan, then tiled
+masked CE. Preserve global active-token mean, finite checks for masked
+projection rows and first-order gradients. Training, post-update and both
+whole-split epoch loss passes use the same route. No separate metric,
+sharded/streaming/corpus/study/non-CPU or incompatible graph path. The
+new checkpoint signature binds mode/tile only when opted in; adapter
+artifacts and dense full-logit inference/merge unchanged. Report actual
+tile counters, not whole-model memory. [Scope](design/Bounded_Loss_Runtime.md).
+
+**Files.** Shared primitive/typed proof, CLI/recipe/dataset/training/probe
+integration, generated capabilities, reference, verification tests and
+[receipt](examples/qwen35-text/evidence/bounded-loss-runtime-receipt.json).
+
+**Verified.** Six native tiny Qwen updates, larger training/validation
+split evaluation, tolerance-based numerical parity, exact same-mode
+fresh-process checkpoint/adapter resume and dense merge/reload; unsupported
+modes and aliasing rejected. Pinned Python 3.12.14 / Torch 2.7.1+cpu,
+one thread: `python -B -m unittest discover -s tests -v` ran 372 tests
+in 391.096s, 368 passed, 4 optional vendor-reference skips, exit 0.
+Instrumented Python socket audit zero attempts (not OS isolation).
+
+**UNVERIFIED.** Full-size pretrained Qwen, complete memory budget, GPU,
+other precision and GGUF qualification.
+
 ### 2026-12-29 — Candidate 0.45 bounded vocabulary loss qualification
 
 **Change.** Qualify a frozen-head, token-row recomputation approach against

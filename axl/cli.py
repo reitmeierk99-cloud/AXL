@@ -232,6 +232,7 @@ def options(argv):
         action_parser.add_argument("--stream-text",action="store_true",help="Use disk-backed text windows and bounded minibatches")
     for action_parser in (build,probe):
         action_parser.add_argument("--factorized-lora",action="store_true",help="Opt in to checked CPU factorized LoRA projection training")
+        action_parser.add_argument("--bounded-loss-rows",type=int,help="Limit frozen tied-head vocabulary loss to this many token rows; requires --factorized-lora")
     probe.add_argument("--resume",type=Path)
     probe.add_argument("--target",default="torch-cpu")
     doctor = actions.add_parser("doctor",help="Exercise a CPU backend or check CUDA hardware readiness")
@@ -353,6 +354,10 @@ def command(opt):
                                        "flag":"--factorized-lora","backend":"torch-cpu",
                                        "scope":"proven RHS matmul, unsharded non-corpus recipes; training only",
                                        "device_fit_verified":False},
+                    loss_execution={"default":"dense","opt_in":"bounded-frozen-head-v1","flag":"--bounded-loss-rows",
+                                    "commands":["build","probe"],"backend":"torch-cpu",
+                                    "scope":"sole masked CE of frozen tied-head projection; requires factorized LoRA; no separate metric",
+                                    "device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),
@@ -474,6 +479,10 @@ def compiled_command(opt,reader,program,revision=None):
         from .recipe import inheritance_report
         report.update(inheritance_report(reader, report["recipe"]))
         return report
+    if getattr(opt,"bounded_loss_rows",None) is not None:
+        from .targets import read_target
+        if opt.bounded_loss_rows<=0 or not opt.factorized_lora or read_target(opt.target)[0]!="torch-cpu" or opt.stream_text:
+            raise Fault("E-LOSS-GATE","Bounded loss requires positive tile rows, --factorized-lora and ordinary torch-cpu training.")
     if getattr(opt,"factorized_lora",False):
         from .targets import read_target
         if read_target(opt.target)[0]!="torch-cpu" or opt.stream_text:
