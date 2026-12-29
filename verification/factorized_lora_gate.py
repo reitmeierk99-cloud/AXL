@@ -21,68 +21,7 @@ ATOL = 2e-6
 RTOL = 2e-5
 
 
-def projection_sites(program, entry, targets):
-    """Return exact call-site paths for declared weight leaves used only as RHS.
-
-    Track relative record leaf paths across projections and calls, including
-    compiler-expanded stacks. Reject return/transpose/other uses, not merely
-    the first observed matmul. This is a static declaration check, not a
-    runtime alias or cache proof.
-    """
-    from axl.recipe import parameter_types
-    declared = parameter_types(program[entry])
-    sites = {}
-    seen = set()
-
-    def reject(reason, **details):
-        raise Fault("E-FACTOR-GATE", reason, "check", **details)
-
-    for name, shape in targets.items():
-        if name not in declared or tuple(declared[name]) != tuple(shape) or len(shape) != 2:
-            reject("Target is not a declared matrix leaf.", target=name)
-
-    def visit(name, incoming, path, ancestors):
-        if name in ancestors:
-            reject("Recursive call is not supported.", function=name)
-        fn = program[name]
-        slots = list(incoming)
-        for ins in fn.code:
-            slot = len(slots)
-            values = [slots[i] for i in ins.operands]
-            result = {}
-            if ins.op.startswith("field:"):
-                field = ins.op[6:]
-                result = {relative[1:]: target for relative, target in values[0].items()
-                          if relative and relative[0] == field}
-                if () in values[0]:
-                    reject("Matrix used as a record.", function=name, slot=slot)
-            elif ins.op in program:
-                if any(values):
-                    visit(ins.op, values, path+(slot,), (*ancestors,name))
-            elif any(values):
-                if (ins.op != "matmul" or len(values) != 2 or values[0]
-                        or set(values[1]) != {()}):
-                    reject("Target has a non-projection use.", function=name,
-                           slot=slot, operation=ins.op)
-                target = values[1][()]
-                sites[path+(slot,)] = target
-                seen.add(target)
-            slots.append(result)
-        if slots[fn.output]:
-            reject("Target escapes from function.", function=name)
-
-    root = []
-    for name in program[entry].params:
-        root.append({tuple(target.split(".")[1:]):target for target in targets
-                     if target.split(".")[0] == name})
-    visit(entry,root,(),())
-    if seen != set(targets):
-        reject("Some target leaves have no proven projection use.", missing=sorted(set(targets)-seen))
-    return sites
-
-
-def factorized_project(x,w,a,b,scale):
-    return (x @ w) + scale * ((x @ a) @ b)
+from axl.factorized_lora import projection_sites, factorized_project
 
 
 def _evaluate(program, name, args, sites, factors, scale, torch, path=()):

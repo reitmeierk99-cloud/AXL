@@ -208,6 +208,16 @@ def build(opt, reader, program, torch, env):
     if name not in reader.recipes:
         raise Fault("E-RECIPE", "Select a declared training recipe with --recipe.", expected=list(reader.recipes))
     recipe = reader.recipes[name]
+    factorized = getattr(opt,"factorized_lora",False)
+    plans = None
+    if factorized:
+        from .factorized_lora import FactorizedPlan
+        if not recipe.adapter or recipe.corpus or getattr(opt,"checkpoint_study",None):
+            raise Fault("E-FACTOR-GATE","Choose an unsharded, non-streaming adapter recipe.")
+        adapter = reader.adapters[recipe.adapter]
+        # Prove both inference declaration and training/metric entry before any import.
+        plans = {entry:FactorizedPlan(program,program[entry],adapter)
+                 for entry in dict.fromkeys(e for e in (adapter.entry,recipe.loss,recipe.metric) if e)}
     if (recipe.adapter and opt.model_out) or (not recipe.adapter and opt.adapter_out):
         raise Fault("E-USAGE","Use --adapter-out for an adapter recipe and --model-out for full weights.")
     model = (opt.adapter_out or Path(f"{name}.adapter.json")) if recipe.adapter else (opt.model_out or Path(f"{name}.model.json"))
@@ -229,7 +239,7 @@ def build(opt, reader, program, torch, env):
                                    if recipe.optimizer=="adamw" else None,
                              max_steps=opt.max_steps, checkpoint=opt.checkpoint, resume=opt.resume, model_out=model,
                              metric=recipe.metric,controls=recipe,max_batches=getattr(opt,"max_batches",None),
-                             stream_text=getattr(opt,"stream_text",False),
+                             stream_text=getattr(opt,"stream_text",False),projection_plans=plans,
                              capture_history=False,trace_updates=getattr(opt,"trace_updates",False),
                              audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer,checkpoint_study=study)
     if recipe.from_weights:
@@ -258,5 +268,6 @@ def build(opt, reader, program, torch, env):
     if getattr(opt,"brief",False):
         choice = result.get("selection",{})
         result = dict(step=result["step"],model_step=result["model_step"],complete=result["complete"],
-                      selected=choice.get("best"),early_stopped=choice.get("early_stopped",False))
+                      selected=choice.get("best"),early_stopped=choice.get("early_stopped",False),
+                      **({"lora_execution":result["lora_execution"]} if "lora_execution" in result else {}))
     return dict(recipe=name, **{key:str(model.resolve()) if result["model_step"] is not None else None}, **result)

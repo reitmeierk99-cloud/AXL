@@ -84,7 +84,7 @@ def run(opt,reader,program):
     observer = UpdateProbe()
     options = SimpleNamespace(source=opt.source,recipe=plan["recipe"],model_out=None,adapter_out=None,
                               checkpoint=None,resume=opt.resume,max_steps=1,probe_observer=observer,
-                              stream_text=getattr(opt,"stream_text",False))
+                              stream_text=getattr(opt,"stream_text",False),factorized_lora=getattr(opt,"factorized_lora",False))
     torch,env = environment()
     result = build(options, reader, program, torch, env)
     if result.get("status") != "executed":

@@ -1,0 +1,42 @@
+{
+  "atol": 2e-06,
+  "backend": "torch-cpu",
+  "dense_metrics": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7605769634246826,
+      "validation_loss": 3.7576329708099365
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.7447755336761475,
+      "validation_loss": 3.7556228637695312
+    }
+  ],
+  "exact_resume": true,
+  "factorized_metrics": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7605769634246826,
+      "validation_loss": 3.7576329708099365
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.7447755336761475,
+      "validation_loss": 3.7556228637695312
+    }
+  ],
+  "frozen_unchanged": true,
+  "full_model_verified": false,
+  "gpu_verified": false,
+  "live_factorized_vs_merged_max_abs": 6.332993507385254e-08,
+  "lora_execution": "factorized-v1",
+  "merged_reload_exact": true,
+  "peak_memory_verified": false,
+  "python": "3.12.14",
+  "rtol": 2e-05,
+  "scope": "synthetic reduced-width 32-block Qwen text fixture",
+  "steps": 2,
+  "target_count": 5,
+  "torch": "2.7.1+cpu"
+}

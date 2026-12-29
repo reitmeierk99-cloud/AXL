@@ -260,7 +260,12 @@ class WeightChecks:
 
 def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=None, checks=None, trace=None,
             verify_check=None, dimensions=None, rerun=None, failure_context=None, scores=None, capture=None,
-            cache=None, call_path=(), last_only=False, finite_checks=None, weight_checks=None):
+            cache=None, call_path=(), last_only=False, finite_checks=None, weight_checks=None, factorized=None):
+    if factorized is not None:
+        if cache is not None or last_only:
+            raise Fault("E-FACTOR-GATE", "Factorized execution does not support cache or last-position lowering.", "execute")
+        if not call_path:
+            factorized.validate_root(program,fn,args)
     slots = list(args)
     if capture and len(capture[0])==1 and capture[0][0]<len(args):
         capture[1](args[capture[0][0]])
@@ -282,7 +287,9 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
                 ins.op == "matmul" and values[0].ndim == 3):
             values[0] = values[0][:,-1:]
         try:
-            if selected and slot in selected[1]:
+            if factorized is not None and call_path+(slot,) in factorized.plan.sites:
+                result = factorized.project(call_path+(slot,),ins,values)
+            elif selected and slot in selected[1]:
                 result = lowering.project(torch,fn,slot,values,call_path,constants,temps,selected[0])
             elif slot in compact:
                 result = values[0]
@@ -330,8 +337,8 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
                 if capture and len(capture[0])>1 and capture[0][0]==len(slots):
                     child = (capture[0][1:],capture[1])
                 result = execute(program,program[ins.op],values,torch,reader,trace=trace,scores=scores,capture=child,
-                                 cache=cache,call_path=call_path+(len(slots),) if cache is not None else (),
-                                 finite_checks=finite_checks,weight_checks=weight_checks)
+                                 cache=cache,call_path=call_path+(len(slots),) if cache is not None or factorized is not None else (),
+                                 finite_checks=finite_checks,weight_checks=weight_checks,factorized=factorized)
             if cache is not None and cache.audit is not None and not isinstance(result,dict) and slot not in fixed:
                 cache.audit(call_path,fn,slot,ins,result)
             if trace is not None and not isinstance(result, dict):
@@ -362,6 +369,8 @@ def execute(program, fn, args, torch, reader, *, observe=None, test_gradients=No
         if capture and capture[0]==(len(slots),):
             capture[1](result)
         slots.append(result)
+    if factorized is not None and not call_path:
+        factorized.finish()
     return slots[fn.output]
 
 
@@ -384,7 +393,7 @@ def gradients(loss,leaves,selected,torch):
 
 def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch, reader,
           *, momentum=0.0, velocity=None, effective_args=None,adamw=None,report_gradients=True,prepare_update=None,lr_scales=None,
-          weight_checks=None, observe_loss=None):
+          weight_checks=None, observe_loss=None, projection_plan=None):
     if fn.result not in (None,()):
         raise Fault("E-LOSS", "Loss must return a scalar or a rank-zero tensor.","train")
     select(trainable,leaves)
@@ -398,7 +407,8 @@ def train(program, fn, args, leaves, trainable, observe, steps, lr, start, torch
     def forward():
         inputs = effective_args(fn,args) if effective_args else args
         with phase("forward"):
-            return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks)
+            factorized = projection_plan.bind(inputs,leaves,torch) if projection_plan is not None else None
+            return execute(program,fn,inputs,torch,reader,weight_checks=weight_checks,factorized=factorized)
     for n in range(start+1,start+steps+1):
         loss = forward()
         before = loss.item()

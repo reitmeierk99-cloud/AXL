@@ -230,6 +230,8 @@ def options(argv):
     probe.add_argument("--recipe")
     for action_parser in (build,probe,plan,preview):
         action_parser.add_argument("--stream-text",action="store_true",help="Use disk-backed text windows and bounded minibatches")
+    for action_parser in (build,probe):
+        action_parser.add_argument("--factorized-lora",action="store_true",help="Opt in to checked CPU factorized LoRA projection training")
     probe.add_argument("--resume",type=Path)
     probe.add_argument("--target",default="torch-cpu")
     doctor = actions.add_parser("doctor",help="Exercise a CPU backend or check CUDA hardware readiness")
@@ -347,6 +349,10 @@ def command(opt):
                             "compact_grouped_kv":True,"last_position_projection":True},
                     framework_references=["transformers_qwen35_text"],
                     tokenizer_profiles=["utf8_bytes","ByteLevel-BPE/no-regex","Qwen3.5 NFC/Split/ByteLevel"],
+                    adapter_execution={"default":"dense","opt_in":"factorized-v1","commands":["build","probe"],
+                                       "flag":"--factorized-lora","backend":"torch-cpu",
+                                       "scope":"proven RHS matmul, unsharded non-corpus recipes; training only",
+                                       "device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),
@@ -468,6 +474,10 @@ def compiled_command(opt,reader,program,revision=None):
         from .recipe import inheritance_report
         report.update(inheritance_report(reader, report["recipe"]))
         return report
+    if getattr(opt,"factorized_lora",False):
+        from .targets import read_target
+        if read_target(opt.target)[0]!="torch-cpu" or opt.stream_text:
+            raise Fault("E-FACTOR-GATE","Factorized LoRA requires unsharded, non-streaming torch-cpu training.")
     if opt.action=="probe":
         from .targets import read_target,target_plan
         if read_target(opt.target)[0]=="stdlib-cpu":

@@ -35,6 +35,48 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-28 — Candidate 0.45 opt-in factorized eager LoRA training
+
+**Change.** Execute a proven LoRA projection as `x @ W + scale*((x @ A) @ B)`
+in the existing CPU executor rather than materializing dense effective matrices.
+
+**Syntax.** No new language grammar. `axl build SOURCE --recipe NAME --factorized-lora`
+and `axl probe SOURCE --recipe NAME --factorized-lora` opt in. `--resume` must
+repeat the same mode. The default dense execution and adapter artifact format
+are unchanged. Checkpoint signature and execution result identify
+`factorized-v1` only when selected.
+
+**Semantics and pitfalls.** Native eager CPU, eligible unsharded non-corpus
+adapter recipes only. Prove every selected matrix has only ordinary RHS
+matmul uses in the checked forward/loss/metric. Validate actual frozen weight
+identity, shape, dtype, device, factor finiteness, shared storage and executed
+site coverage. Disallow cache/last-only, sharded/streaming/corpus and non-CPU
+execution. Standard inference/merge remains dense; equivalent arithmetic
+is tolerance-based across modes, exact resume is a same-mode claim.
+[Scope and usage](design/Factorized_LoRA_Runtime.md).
+
+**Files.** `axl/factorized_lora.py`, eager runtime/recipe/dataset/CLI/probe,
+original factorization experiment imports the shared proof, generated
+capability snapshot, native reference, new focused tests and
+[fixture receipt](examples/qwen35-text/evidence/factorized-runtime-receipt.json).
+
+**Verified.** Python 3.12.14, PyTorch 2.7.1+cpu, OMP/MKL threads 1.
+`python -B -m unittest discover -s tests -v`: 363 run, 359 passed, 4 optional
+vendor-reference skips, 303.634 s, exit 0. Instrumented Python socket audit
+recorded zero attempts (not OS-level isolation). Actual two-update synthetic
+32-layer width-16/vocab-43 f32 recipe: same dense/factorized training losses
+3.7605769634 to 3.7447755337, all audited losses, factors, gradients and
+AdamW moments inside 2e-6 + 2e-5*abs(reference). Frozen base unchanged,
+fresh-process same-mode checkpoints and adapter bytes exact, cross-mode
+resume rejected in both directions. Merged dense reload exact; live
+factorized forward versus merged logits max absolute error 6.3329935e-8.
+Separate f64 projection verifies gradients of input and both factors and
+rejects aliased/nonfinite/stale/missing-site/cache cases.
+
+**UNVERIFIED.** This is not full-size pretrained training or CUDA/device
+fit. Full vocabulary logits are still allocated; integrated training peak
+has not been measured. Quantized training and GGUF export remain unavailable.
+
 ### 2026-12-28 — Candidate 0.45 factorized projection experiment
 
 **Change.** Qualify static LoRA matrix usage and compare factorized
