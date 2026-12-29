@@ -35,6 +35,37 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 bounded vocabulary loss qualification
+
+**Change.** Qualify a frozen-head, token-row recomputation approach against
+full-logit masked cross entropy on CPU.
+
+**Syntax.** No new language syntax or CLI training option. Run
+`python -m verification.bounded_loss_gate --representative` and
+`python -m verification.bounded_loss_gate` as verification experiments only.
+
+**Semantics and pitfalls.** The candidate preserves a tied head view, checks
+all projected rows for finite values, reduces over all active tokens, and
+recomputes local logits for the first-order hidden gradient. It rejects
+trainable heads and unsupported shapes/devices. Actual ordinary epoch loss
+evaluation can exceed the fit batch, so the fixture evaluates larger train
+and validation splits. No bounded full-model activation, metric, actual
+pretrained or GPU claims. See [design](design/Bounded_Vocabulary_Loss.md).
+
+**Files.** Verification experiment, focused tests, design, and
+[receipt](examples/qwen35-text/evidence/bounded-loss-gate-receipt.json).
+Production execution, capability snapshot and artifact formats unchanged.
+
+**Verified.** Pinned CPU full-vocabulary/reduced-width and tiny 32-block
+fixture experiments passed the stated tolerance, forward storage diagnostics,
+larger-split evaluation, and same-process optimizer-state restore gates.
+Full pinned suite: `python -B -m unittest discover -s tests -v` ran 367
+tests in 339.157 s, 363 passed and 4 optional vendor-reference skips; exit 0.
+Instrumented Python socket audit recorded zero attempts (not OS isolation).
+
+**UNVERIFIED.** Native CLI loss lowering, fresh-process resume, full size
+pretrained training and CUDA memory fit.
+
 ### 2026-12-28 — Candidate 0.45 opt-in factorized eager LoRA training
 
 **Change.** Execute a proven LoRA projection as `x @ W + scale*((x @ A) @ B)`

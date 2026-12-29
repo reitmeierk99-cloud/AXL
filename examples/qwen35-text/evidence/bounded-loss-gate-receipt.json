@@ -1,0 +1,346 @@
+{
+  "environment": {
+    "platform": "Linux CPU",
+    "python": "3.12.14",
+    "threads": 1,
+    "torch": "2.7.1+cpu"
+  },
+  "representative": {
+    "atol": 2e-06,
+    "chunk_rows": 16,
+    "evaluation_rows": 512,
+    "fit_rows": 128,
+    "gpu_verified": false,
+    "groups": {
+      "bounded": {
+        "evaluation_loss": {
+          "count": 1,
+          "max_abs": 1.9073486328125e-06,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden_gradient": {
+          "count": 8192,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 9.5367431640625e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "post_update_loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        }
+      },
+      "naive": {
+        "evaluation_loss": {
+          "count": 1,
+          "max_abs": 1.9073486328125e-06,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden_gradient": {
+          "count": 8192,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 9.5367431640625e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "post_update_loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        }
+      }
+    },
+    "measurement": "One fresh Linux CPU process per route; cumulative peak RSS, observed autograd-packed vocabulary storage excluding tied head; not allocator or CUDA peaks.",
+    "passed": true,
+    "reports": {
+      "bounded": {
+        "cpu_threads": 1,
+        "eval_active": 331,
+        "fit_active": 75,
+        "mode": "bounded",
+        "phases": {
+          "backward": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 363061248,
+            "projection_calls": 7,
+            "seconds": 2.304235660005361
+          },
+          "evaluation": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 363065344,
+            "projection_calls": 32,
+            "seconds": 1.6340209970076103
+          },
+          "forward_loss": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 334282752,
+            "projection_calls": 8,
+            "saved_vocab_storage_bytes": 0,
+            "saved_vocab_storage_count": 0,
+            "seconds": 0.3878330270090373
+          },
+          "load": {
+            "process_peak_rss_bytes": 326901760,
+            "seconds": 0.3544826680008555
+          },
+          "post_update_loss": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 363065344,
+            "projection_calls": 8,
+            "seconds": 0.4016144499910297
+          }
+        },
+        "tied_storage": true
+      },
+      "dense": {
+        "cpu_threads": 1,
+        "eval_active": 331,
+        "fit_active": 75,
+        "mode": "dense",
+        "phases": {
+          "backward": {
+            "max_tile_rows": 0,
+            "process_peak_rss_bytes": 622440448,
+            "projection_calls": 0,
+            "seconds": 0.18214214200270362
+          },
+          "evaluation": {
+            "max_tile_rows": 512,
+            "process_peak_rss_bytes": 1676640256,
+            "projection_calls": 1,
+            "seconds": 1.6318040270125493
+          },
+          "forward_loss": {
+            "max_tile_rows": 128,
+            "process_peak_rss_bytes": 622440448,
+            "projection_calls": 1,
+            "saved_vocab_storage_bytes": 201635840,
+            "saved_vocab_storage_count": 2,
+            "seconds": 0.5849744849983836
+          },
+          "load": {
+            "process_peak_rss_bytes": 326856704,
+            "seconds": 0.5071684419963276
+          },
+          "post_update_loss": {
+            "max_tile_rows": 128,
+            "process_peak_rss_bytes": 626163712,
+            "projection_calls": 1,
+            "seconds": 0.39970230498875026
+          }
+        },
+        "tied_storage": true
+      },
+      "naive": {
+        "cpu_threads": 1,
+        "eval_active": 331,
+        "fit_active": 75,
+        "mode": "naive",
+        "phases": {
+          "backward": {
+            "max_tile_rows": 0,
+            "process_peak_rss_bytes": 436183040,
+            "projection_calls": 0,
+            "seconds": 0.15226439299294725
+          },
+          "evaluation": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 437592064,
+            "projection_calls": 32,
+            "seconds": 1.4747536619979655
+          },
+          "forward_loss": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 436183040,
+            "projection_calls": 8,
+            "saved_vocab_storage_bytes": 122173440,
+            "saved_vocab_storage_count": 10,
+            "seconds": 0.4286679950018879
+          },
+          "load": {
+            "process_peak_rss_bytes": 326860800,
+            "seconds": 0.34687351499451324
+          },
+          "post_update_loss": {
+            "max_tile_rows": 16,
+            "process_peak_rss_bytes": 437592064,
+            "projection_calls": 8,
+            "seconds": 0.31847995100542903
+          }
+        },
+        "tied_storage": true
+      }
+    },
+    "rtol": 2e-05,
+    "runtime_enabled": false,
+    "vocab": 248320,
+    "width": 64
+  },
+  "tiny": {
+    "bounded_eval": 3.772235631942749,
+    "bounded_validation": 3.7875325679779053,
+    "chunk_rows": 3,
+    "dense_eval": 3.772235631942749,
+    "dense_validation": 3.7875325679779053,
+    "evaluation_examples": 5,
+    "fit_batch": 2,
+    "fixture": "32-block reduced-width synthetic Qwen; checked IR prefix in existing executor; experimental loss outside runtime",
+    "frozen_exact": true,
+    "gpu_verified": false,
+    "groups": {
+      "epoch_eval": {
+        "count": 1,
+        "max_abs": 0.0,
+        "passed": true,
+        "violations": 0
+      },
+      "factor_gradients": {
+        "count": 1600,
+        "max_abs": 2.421438694000244e-08,
+        "passed": true,
+        "violations": 0
+      },
+      "factors": {
+        "count": 1600,
+        "max_abs": 8.009374141693115e-08,
+        "passed": true,
+        "violations": 0
+      },
+      "loss": {
+        "count": 1,
+        "max_abs": 0.0,
+        "passed": true,
+        "violations": 0
+      },
+      "moments": {
+        "count": 3200,
+        "max_abs": 2.3283064365386963e-09,
+        "passed": true,
+        "violations": 0
+      },
+      "post_update_loss": {
+        "count": 1,
+        "max_abs": 2.384185791015625e-07,
+        "passed": true,
+        "violations": 0
+      },
+      "validation_eval": {
+        "count": 1,
+        "max_abs": 0.0,
+        "passed": true,
+        "violations": 0
+      }
+    },
+    "max_tile_rows": 3,
+    "passed": true,
+    "runtime_enabled": false,
+    "same_mode_resume_exact": true,
+    "steps": [
+      {
+        "epoch_eval": {
+          "count": 1,
+          "max_abs": 4.76837158203125e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "factor_gradients": {
+          "count": 1600,
+          "max_abs": 9.313225746154785e-09,
+          "passed": true,
+          "violations": 0
+        },
+        "factors": {
+          "count": 1600,
+          "max_abs": 7.82310962677002e-08,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "moments": {
+          "count": 3200,
+          "max_abs": 9.313225746154785e-10,
+          "passed": true,
+          "violations": 0
+        },
+        "post_update_loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "validation_eval": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        }
+      },
+      {
+        "epoch_eval": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "factor_gradients": {
+          "count": 1600,
+          "max_abs": 2.421438694000244e-08,
+          "passed": true,
+          "violations": 0
+        },
+        "factors": {
+          "count": 1600,
+          "max_abs": 8.009374141693115e-08,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "moments": {
+          "count": 3200,
+          "max_abs": 2.3283064365386963e-09,
+          "passed": true,
+          "violations": 0
+        },
+        "post_update_loss": {
+          "count": 1,
+          "max_abs": 2.384185791015625e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "validation_eval": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        }
+      }
+    ],
+    "tied_storage": true,
+    "validation_examples": 3
+  }
+}
