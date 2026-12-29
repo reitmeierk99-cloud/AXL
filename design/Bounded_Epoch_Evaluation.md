@@ -59,7 +59,8 @@ The new mode rejects it.
 - Only ordinary eager torch-cpu FP32/64 factorized, bounded tied-head
   adapter training is supported. Separate metric, sharded, corpus, study,
   inference and final held-out scoring paths are not batched by this flag.
-  Final held-out scoring remains the separate dense route. The training
+  The ordinary standalone workflow holdout remains dense. The later separate
+  [selected adapter score](Selected_Adapter_Holdout.md) may use these limits. The training
   batch, full input dataset storage, base weights, optimizer state and
   library workspace are not capped by the example limit. No full-size
   pretrained weight, measured process peak, CUDA or device-fit claim.

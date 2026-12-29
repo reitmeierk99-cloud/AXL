@@ -220,6 +220,14 @@ def options(argv):
     build.add_argument("--trace-updates",action="store_true",help="include every applied rate and effective row count")
     build.add_argument("--audit-updates",action="store_true",help="include row IDs, loss, gradients and weights per update")
     build.add_argument("--brief",action="store_true",help="compact JSON with the training outcome and selected artifact")
+    score = actions.add_parser("score-adapter",help="score the checkpoint-selected packed-base adapter on a reserved test split")
+    score.add_argument("source",type=Path)
+    score.add_argument("--recipe")
+    score.add_argument("--model",type=Path,required=True,help="Verified packed base used for training")
+    score.add_argument("--adapter",type=Path,required=True)
+    score.add_argument("--checkpoint",type=Path,required=True,help="Completed training checkpoint containing validation-selected factors")
+    score.add_argument("--bounded-loss-rows",type=int,help="Bound final vocabulary projection rows; default is dense")
+    score.add_argument("--bounded-eval-examples",type=int,help="Bound final examples per call; requires bounded vocabulary loss")
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
     plan.add_argument("source",type=Path)
     plan.add_argument("--recipe")
@@ -363,6 +371,10 @@ def command(opt):
                                     "commands":["build","probe"],"backend":"torch-cpu",
                                     "scope":"epoch loss only; sample-independent checked prefix; requires bounded loss",
                                     "device_fit_verified":False},
+                    selected_holdout={"command":"score-adapter","backend":"torch-cpu","default":"dense",
+                                      "opt_in":["--bounded-loss-rows","--bounded-eval-examples"],
+                                      "scope":"checkpoint-selected packed-base from_model adapter, ordinary independent test split, tied-head masked CE",
+                                      "device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),
@@ -484,6 +496,10 @@ def compiled_command(opt,reader,program,revision=None):
         from .recipe import inheritance_report
         report.update(inheritance_report(reader, report["recipe"]))
         return report
+    if opt.action=="score-adapter":
+        from .selected_holdout import score
+        torch,env = environment()
+        return score(opt,reader,program,torch,env)
     if getattr(opt,"bounded_eval_examples",None) is not None:
         if opt.bounded_eval_examples<=0 or opt.bounded_loss_rows is None:
             raise Fault("E-EVAL-GATE","Positive evaluation examples require --bounded-loss-rows.")

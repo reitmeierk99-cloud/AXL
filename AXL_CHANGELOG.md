@@ -35,6 +35,39 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 selected adapter final holdout
+
+**Change.** Add read-only scoring of a validation-selected packed-base adapter
+against a separate reserved test split, without merging or training.
+
+**Syntax.** `python -m axl score-adapter text.axl --recipe adapt --model base.axlw --checkpoint run.ck --adapter adapted.json`
+(optionally `--bounded-loss-rows N --bounded-eval-examples M`).
+
+**Semantics and pitfalls.** Use a declared ordinary `from_model` adapter
+recipe with tied frozen head and `select min loss`. The explicitly supplied
+completed training checkpoint must match source, environment, base, original
+train/validation data and selected step and factors; score actual base content
+and disjoint test IDs. Dense default, opt-in factorized tiled loss and
+example partitioning. The ordinary workflow holdout remains unchanged.
+Checksummed receipts are not signed proof of training. Distinct IDs do not
+prove independent examples. No full pretrained, GPU or task-quality claim.
+
+**Files.** `axl/selected_holdout.py`, CLI/capabilities/reference, test and
+[design](design/Selected_Adapter_Holdout.md).
+
+**Verified.** Real CLI reduced-width synthetic 32-block FP32 CPU fixture:
+six training updates, checkpoint selects step three. Dense and bounded
+holdout loss 3.81243896484375; five active tokens, all 18 rows projected,
+at most three per tile and two examples per batch. Changed test labels
+produce 3.790005111694336 while retraining produces identical checkpoint
+and adapter bytes. Same-base last-step prediction is compatible but
+selected score rejects it even with relabeled step; paused checkpoint,
+changed training data, overlapping IDs, bad masks/active labels and
+all-masked test rejected. Tiled whole-split loss also matches.
+Pinned Python 3.12.14/PyTorch 2.7.1+cpu suite: 383 ran, 379 passed,
+four optional skips, 628.984s, exit zero, zero Python socket attempts.
+See selected holdout receipt.
+
 ### 2026-12-29 — Candidate 0.45 native CPU full-vocabulary memory evidence
 
 **Change.** Qualify the existing four native adapter execution routes on the
