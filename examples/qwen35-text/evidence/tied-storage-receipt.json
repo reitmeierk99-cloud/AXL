@@ -1,0 +1,79 @@
+{
+  "actual_qwen_shape_only": {
+    "bf16_table_bytes": 1271398400,
+    "fp32_table_bytes": 2542796800,
+    "shape": [
+      248320,
+      2560
+    ],
+    "tile256_fp32_cast_bytes": 2621440,
+    "token16_vocab256_fp32_logits_bytes": 16384
+  },
+  "experiment": {
+    "base_file_unchanged": true,
+    "bounded": {
+      "active_tokens": 75,
+      "backward_tiles": 3402,
+      "base_dtype": "torch.bfloat16",
+      "base_tensor_bytes": 31784960,
+      "forward_tiles": 3888,
+      "frozen_exact": true,
+      "loss_first": 12.421216011047363,
+      "loss_second": 12.420011520385742,
+      "max_backward_cast_elements": 65536,
+      "max_backward_logits_elements": 11264,
+      "max_cast_elements": 65536,
+      "max_forward_cast_elements": 65536,
+      "max_forward_logits_elements": 16384,
+      "max_gather_elements": 1024,
+      "max_logits_elements": 16384,
+      "process_peak_through_training_rss_bytes": 246976512,
+      "resume_exact": true,
+      "saved_fp32_table_bytes": 0
+    },
+    "comparison": {
+      "first": {
+        "count": 18433,
+        "max_abs": 9.778887033462524e-09,
+        "passed": true,
+        "violations": 0
+      },
+      "second": {
+        "count": 18433,
+        "max_abs": 9.5367431640625e-07,
+        "passed": true,
+        "violations": 0
+      }
+    },
+    "device_fit_verified": false,
+    "full_model_verified": false,
+    "gpu_verified": false,
+    "packed_export_bytes_exact": true,
+    "packed_sha256": "300d8dced1ea3a76a6f96cb34c039ebded129a41f22cb7d03919adbfeed19cc4",
+    "passed": true,
+    "positions": 128,
+    "rank": 4,
+    "reference": {
+      "active_tokens": 75,
+      "base_dtype": "torch.float32",
+      "base_tensor_bytes": 63569920,
+      "frozen_exact": true,
+      "loss_first": 12.421216011047363,
+      "loss_second": 12.420012474060059,
+      "process_peak_through_training_rss_bytes": 627965952,
+      "resume_exact": true,
+      "saved_fp32_table_bytes": 63569920
+    },
+    "runtime_enabled": false,
+    "shape": [
+      248320,
+      64
+    ],
+    "source_dtype": "BF16",
+    "token_tile": 16,
+    "vocabulary_tile": 1024
+  },
+  "python": "3.12.14",
+  "scope": "Verification-only synthetic CPU tied embedding/head; no actual pretrained weights",
+  "torch": "2.7.1+cpu"
+}

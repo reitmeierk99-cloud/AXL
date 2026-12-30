@@ -35,6 +35,38 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-30 — Candidate 0.45 frozen tied embedding/head qualification
+
+**Change.** Verification-only BF16 tied input embedding and vocabulary head
+with bounded FP32 gathers and token/vocabulary tiles.
+
+**Syntax.** No runtime mode or AXL syntax changes.
+`python -B -m verification.tied_storage_gate` reproduces the CPU study.
+
+**Semantics and pitfalls.** Input IDs retain order and duplicates; the
+whole vocabulary participates in stable masked cross entropy, including the
+partial untargeted tail tile. Inactive rows must still project finitely;
+only active labels are validated. First-order backward recomputes logits
+and table casts, not a trainable BF16 head. Actual packed source and export
+are synthetic; full hidden width, native checkpoint and GPU are unverified.
+Do not equate explicit tile sizes with total working memory.
+
+**Files.** `verification/tied_storage_gate.py`, `tests/test_tied_storage_gate.py`,
+`design/Tied_Storage_Qualification.md`,
+`examples/qwen35-text/evidence/tied-storage-receipt.json`,
+`AXL_REFERENCE.md`, `verification/README.md`.
+
+**Verified** — Python 3.12.14, Torch 2.7.1+cpu, Linux. A real packed
+synthetic 248,320 × 64 BF16 tied table, 128 positions/75 active, two
+FP32 AdamW updates, 16-token and 1,024-vocabulary tiles. Observed process
+peak through the two updates 598.875 → 235.535 MiB; same rounded BF16
+source, 18,433 values per update within atol 2e-6/rtol 2e-5, maximum
+absolute difference 9.537e-7. Same-mode experimental factor/optimizer
+restore exact; frozen base and exported shard unchanged. Four focused
+tests passed. Full pinned suite ran 390 tests (386 passed, four optional
+skips), 687.781 s, zero audited Python network attempts. No native
+mixed-storage runtime or GPU/pretrained model qualification.
+
 ### 2026-12-29 — Candidate 0.45 frozen BF16 storage qualification
 
 **Change.** Verification-only frozen-storage/FP32 compute experiment
