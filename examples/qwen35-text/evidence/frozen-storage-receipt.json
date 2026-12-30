@@ -1,0 +1,90 @@
+{
+  "estimate": {
+    "actual_shard_dtypes_verified": false,
+    "base_elements": 4205751296,
+    "device_fit_verified": false,
+    "fp32_eager_base_bytes": 16823005184,
+    "fp32_eager_remaining_of_16gib": 354340864,
+    "fp32_factors_gradients_moments_bytes": 2523136,
+    "hypothetical_all_bf16_base_bytes": 8411502592,
+    "hypothetical_bf16_remaining_of_16gib": 8765843456,
+    "largest_leaf": {
+      "elements": 635699200,
+      "fp32_bytes": 2542796800,
+      "name": "p.embed",
+      "shape": [
+        248320,
+        2560
+      ]
+    },
+    "scope": "Shape arithmetic only, excludes activation, tile, allocator and device overhead. Not the actual shard dtype inventory."
+  },
+  "projection": {
+    "base_file_unchanged": true,
+    "bounded": {
+      "base_dtype": "torch.bfloat16",
+      "base_tensor_bytes": 41943040,
+      "frozen_exact": true,
+      "loss_first": 0.010016310960054398,
+      "loss_second": 0.009945864789187908,
+      "max_cast_elements": 655360,
+      "packed_source_dtype": "BF16",
+      "packed_transpose": true,
+      "process_peak_through_training_rss_bytes": 316379136,
+      "resume_exact": true,
+      "saved_fp32_base_bytes": 0,
+      "tiles_backward": 64,
+      "tiles_forward": 64
+    },
+    "comparison": {
+      "first": {
+        "count": 1548289,
+        "max_abs": 1.1368683772161603e-12,
+        "passed": true,
+        "violations": 0
+      },
+      "second": {
+        "count": 1548289,
+        "max_abs": 1.1368683772161603e-12,
+        "passed": true,
+        "violations": 0
+      }
+    },
+    "device_fit_verified": false,
+    "full_model_verified": false,
+    "gpu_verified": false,
+    "packed_export_bytes_exact": true,
+    "packed_payload_bytes": 41943040,
+    "packed_sha256": "badd9e046fd65dcad7a599cc5ad454ee253b06ff5c0a4ed0bb82a8b7ca29d2c3",
+    "passed": true,
+    "positions": 128,
+    "rank": 4,
+    "reference": {
+      "base_dtype": "torch.float32",
+      "base_tensor_bytes": 83886080,
+      "frozen_exact": true,
+      "loss_first": 0.010016310960054398,
+      "loss_second": 0.009945864789187908,
+      "packed_source_dtype": "BF16",
+      "packed_transpose": true,
+      "process_peak_through_training_rss_bytes": 347107328,
+      "resume_exact": true,
+      "saved_fp32_base_bytes": 83886080
+    },
+    "runtime_enabled": false,
+    "shape": [
+      2560,
+      8192
+    ],
+    "source_dtype": "BF16",
+    "source_rounding": {
+      "max_abs": 0.000244140625,
+      "relative_rms": 0.0016590551240369678
+    },
+    "tile_cols": 256,
+    "transpose": true
+  },
+  "python": "3.12.14",
+  "scope": "Verification-only CPU projection, not real Qwen training",
+  "torch": "2.7.1+cpu"
+}

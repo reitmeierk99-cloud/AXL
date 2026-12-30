@@ -35,6 +35,38 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-29 — Candidate 0.45 frozen BF16 storage qualification
+
+**Change.** Verification-only frozen-storage/FP32 compute experiment
+on an actual packed synthetic projection.
+
+**Syntax.** No AXL syntax or runtime execution mode changes.
+`python -B -m verification.frozen_storage_gate` reproduces the CPU study.
+
+**Semantics and pitfalls.** The current eager binding still expands all
+packed parameters to execution precision; do not equate source storage
+with working tensor memory. The experiment retains a frozen BF16 matrix
+and recomputes FP32 column tiles in first-order backward, with FP32
+factorized LoRA and optimizer state. Full pinned model storage figures
+are hypothetical dtype/shape arithmetic, not a verified shard inventory,
+GPU fit, or actual pretrained training.
+
+**Files.** `verification/frozen_storage_gate.py`,
+`tests/test_frozen_storage_gate.py`, `design/Frozen_Storage_Qualification.md`,
+`examples/qwen35-text/evidence/frozen-storage-receipt.json`,
+`AXL_REFERENCE.md`, `verification/README.md`.
+
+**Verified** — Python 3.12.14, Torch 2.7.1+cpu, Linux. Real synthetic
+BF16 packed import/export exact; one 2560 × 8192 frozen projection,
+128 positions, rank 4, 256-column tiles, two AdamW updates. 80 → 40 MiB
+explicit base, at most 2.5 MiB explicit FP32 cast, 331.03 → 301.72 MiB
+measured process peak through training. Both routes matched within
+atol 2e-6/rtol 2e-5, same-mode experimental state restore exact, frozen
+bytes unchanged. Three focused tests passed; full pinned
+`python -B -m unittest discover -s tests -v` ran 386 (382 passed,
+4 optional skips); zero audited Python network attempts. No native
+mixed-storage runtime enabled or GPU/pretrained qualification.
+
 ### 2026-12-29 — Candidate 0.45 selected adapter final holdout
 
 **Change.** Add read-only scoring of a validation-selected packed-base adapter
