@@ -1,7 +1,7 @@
 """Internal CPU mixed-storage prefix: explicit frozen BF16 leaves, FP32 math.
 
 This is not a CLI training mode. The checked prefix is executed by runtime.execute;
-loss, checkpoint, export and holdout integration remain separate gates.
+the checked tied loss is opt-in; checkpoint, export and holdout remain separate gates.
 """
 import math
 from .bounded_loss import BoundedLossPlan
@@ -90,6 +90,136 @@ def gather(w, ids, rows, t, stats=None):
         del selected,piece
     return out
 
+def _tied_reduce(x,w,y,mask,rows,vocab_tile,t,stats=None,*,eval_sum=False):
+    """Compute an active-token mean; upcast at most one vocabulary tile.
+
+    Only first-order hidden gradients. A finite check covers every projected
+    row, including inactive ones; target bounds apply only to active labels.
+    """
+    if eval_sum and t.is_grad_enabled():
+        raise ValueError("Evaluation sum requires no-grad execution.")
+    _frozen(w,t)
+    if (x.ndim != 2 or not x.numel() or x.shape[1] != w.shape[1]
+            or x.dtype != t.float32 or y.shape != (len(x),) or mask.shape != y.shape
+            or y.dtype != t.int64 or mask.dtype != t.int64
+            or any(v.device.type != "cpu" for v in (x,y,mask))
+            or type(rows) is not int or rows <= 0
+            or type(vocab_tile) is not int or vocab_tile <= 0
+            or x.untyped_storage().data_ptr() == w.untyped_storage().data_ptr()
+            or not t.isfinite(x).all().item()):
+        raise ValueError("Invalid hidden input, labels, mask or tile.")
+    if ((mask!=0)&(mask!=1)).any().item():
+        raise ValueError("Invalid binary mask.")
+    active = mask.bool()
+    count = int(active.sum().item())
+    if (not count and not eval_sum) or ((y[active]<0)|(y[active]>=len(w))).any().item():
+        raise ValueError("Empty loss or invalid active target.")
+    if stats is None:
+        stats = {}
+
+    def project(h,weight,j,phase):
+        piece = weight[j:j+vocab_tile].float()
+        _observe(stats,"max_cast_elements",piece)
+        _observe(stats,"max_"+phase+"_cast_elements",piece)
+        if not t.isfinite(piece).all().item():
+            raise ValueError("Nonfinite frozen head weight.")
+        logits = h @ piece.T
+        _observe(stats,"max_logits_elements",logits)
+        _observe(stats,"max_"+phase+"_logits_elements",logits)
+        stats[phase+"_tiles"] = stats.get(phase+"_tiles",0)+1
+        if j==0:
+            key=phase+"_projected_rows"
+            stats[key]=stats.get(key,0)+len(h)
+        if not t.isfinite(logits).all().item():
+            raise ValueError("Nonfinite tied-head projection.")
+        return piece,logits
+
+    def reduce_tiles(hidden,weight,labels,selected,*,save):
+        # Running maximum and denominator, combined across ALL vocab rows.
+        # Save only compact normalizers and frozen table, not logits.
+        maxima = hidden.new_empty(len(hidden)) if save else None
+        denominators = hidden.new_empty(len(hidden)) if save else None
+        total = hidden.new_zeros(())
+        for i in range(0,len(hidden),rows):
+            h = hidden[i:i+rows]
+            a = selected[i:i+rows]
+            target = labels[i:i+rows]
+            m = h.new_full((len(h),),-float("inf"))
+            d = h.new_zeros(len(h))
+            correct = h.new_zeros(len(h))
+            for j in range(0,len(weight),vocab_tile):
+                piece,z = project(h,weight,j,"forward")
+                next_m = t.maximum(m,z.max(dim=1).values)
+                d = d*t.exp(m-next_m)+t.exp(z-next_m[:,None]).sum(dim=1)
+                m = next_m
+                found = a & (target>=j) & (target<j+len(piece))
+                correct[found] = z[found,target[found]-j]
+                del piece,z
+            if save:
+                maxima[i:i+len(h)] = m
+                denominators[i:i+len(h)] = d
+            # Subtract selected target before adding log(sum), avoiding
+            # cancellation from forming max+log(sum) at large magnitudes.
+            total = total+((m[a]-correct[a])+d[a].log()).sum()
+        if not t.isfinite(total).item():
+            raise ValueError("Nonfinite tied-head loss.")
+        return total,maxima,denominators
+
+    if eval_sum:
+        total,_,_=reduce_tiles(x,w,y,active,save=False)
+        return total.item(),count
+
+    class TiedCE(t.autograd.Function):
+        @staticmethod
+        def forward(ctx, hidden, weight, labels, selected):
+            total,maxima,denominators=reduce_tiles(hidden,weight,labels,selected,save=True)
+            loss = total/count
+            if not t.isfinite(total).item() or not t.isfinite(loss).item():
+                raise ValueError("Nonfinite tied-head loss.")
+            ctx.save_for_backward(hidden,weight,labels,selected,maxima,denominators)
+            return loss
+
+        @staticmethod
+        @t.autograd.function.once_differentiable
+        def backward(ctx,upstream):
+            hidden,weight,labels,selected,maxima,denominators = ctx.saved_tensors
+            gradient = t.zeros_like(hidden)
+            for i in range(0,len(hidden),rows):
+                a = selected[i:i+rows]
+                if not a.any().item():
+                    continue  # Forward already checked every inactive row.
+                h = hidden[i:i+rows][a]
+                target = labels[i:i+rows][a]
+                m = maxima[i:i+rows][a]
+                d = denominators[i:i+rows][a]
+                dx = t.zeros_like(h)
+                for j in range(0,len(weight),vocab_tile):
+                    piece,z = project(h,weight,j,"backward")
+                    probabilities = t.exp(z-m[:,None])/d[:,None]
+                    found = (target>=j)&(target<j+len(piece))
+                    probabilities[found,target[found]-j] -= 1.
+                    # Apply reduction and upstream before accumulating products.
+                    dx.add_((probabilities*(upstream/count)) @ piece)
+                    del piece,z,probabilities
+                gradient[i:i+rows][a] = dx
+            if not t.isfinite(gradient).all().item():
+                raise ValueError("Nonfinite tied-head gradient.")
+            return gradient,None,None,None
+
+    return TiedCE.apply(x,w,y,active)
+
+
+
+def tied_loss(x,w,y,mask,rows,vocab_tile,t,stats=None):
+    """Active-token mean over a frozen CPU BF16 head; first-order FP32 math."""
+    return _tied_reduce(x,w,y,mask,rows,vocab_tile,t,stats)
+
+
+def tied_eval_sum(x,w,y,mask,rows,vocab_tile,t,stats=None):
+    """No-grad numerator/count, even for an entirely inactive sub-batch."""
+    return _tied_reduce(x,w,y,mask,rows,vocab_tile,t,stats,eval_sum=True)
+
+
 def reject(message, **details):
     raise Fault('E-MIXED-STORAGE-GATE',message,'execute',**details)
 
@@ -110,8 +240,17 @@ def flatten(tree, prefix='', *, packed=False):
 
 class NativeMixedPlan:
     """Internal checked prefix/projection policy; no public training entry point."""
-    def __init__(self,program,loss,adapter,projections,*,projection_tile,gather_rows,trainable=()):
-        self.loss_plan=BoundedLossPlan(program,loss,adapter,1)
+    def __init__(self,program,loss,adapter,projections,*,projection_tile,gather_rows,trainable=(),
+                 loss_rows=None,vocab_tile=None,eval_examples=None):
+        requested = loss_rows is not None or vocab_tile is not None
+        if requested and (type(loss_rows) is not int or loss_rows<=0
+                          or type(vocab_tile) is not int or vocab_tile<=0):
+            reject('Mixed loss requires explicit positive token and vocabulary tiles.')
+        if not requested and eval_examples is not None:
+            reject('Mixed evaluation limit requires an explicit tied loss.')
+        self.loss_plan=BoundedLossPlan(program,loss,adapter,loss_rows if requested else 1,
+                                       eval_examples=eval_examples)
+        self.loss_rows,self.vocab_tile,self.eval_examples=loss_rows,vocab_tile,eval_examples
         self.program=self.loss_plan.prefix_program
         self.fn=self.loss_plan.prefix
         self.adapter=adapter
@@ -144,6 +283,10 @@ class NativeMixedPlan:
                                 for k,v in self.roles.items())
         self.signature=dict(mode='mixed-prefix-v1',projections=sorted(projections),
                             projection_tile=projection_tile,gather_rows=gather_rows)
+        if requested:
+            self.signature.update(mode='mixed-loss-v1',loss_rows=loss_rows,vocab_tile=vocab_tile)
+            if eval_examples is not None:
+                self.signature['eval_examples']=eval_examples
 
     def _context(self,t):
         if float_dtype(t)!=t.float32 or execution_device()!='cpu':
@@ -215,6 +358,79 @@ class NativeMixedPlan:
         bound=self.bind(args,factors,t,stats)
         hidden=execute(self.program,self.fn,args,t,reader,factorized=bound)
         return hidden,len(bound.visited.intersection(self.sites))
+
+
+    def evaluate(self,program,entry,args,factors,t,reader,*,stats,eval_sum=False):
+        """Execute the checked native prefix then its sole frozen tied CE."""
+        result,_=self._evaluate(program,entry,args,factors,t,reader,stats=stats,eval_sum=eval_sum)
+        return result
+
+    def _evaluate(self,program,entry,args,factors,t,reader,*,stats,eval_sum=False):
+        if (self.loss_rows is None or program is not self.loss_plan.program
+                or entry is not self.loss_plan.loss or len(args)!=4):
+            reject('Mixed loss proof does not match this bound entry.')
+        if eval_sum and (t.is_grad_enabled() or self.eval_examples is None):
+            reject('Mixed evaluation requires no-grad execution and a proven example limit.')
+        weights,tokens,labels,mask=args
+        bound=self.bind(args[:2],factors,t,stats)
+        if (not isinstance(labels,t.Tensor) or not isinstance(mask,t.Tensor)
+                or labels.shape!=tokens.shape or mask.shape!=tokens.shape
+                or labels.dtype!=t.int64 or mask.dtype!=t.int64
+                or labels.device.type!='cpu' or mask.device.type!='cpu'):
+            reject('Labels and mask must share the checked input axes.')
+        base_pointers={w.untyped_storage().data_ptr() for w in bound.weights.values()}
+        base_pointers.update(f.untyped_storage().data_ptr() for f in factors.values())
+        if any(v.untyped_storage().data_ptr() in base_pointers for v in (labels,mask)):
+            reject('Labels or mask alias a frozen leaf or factor.')
+        if eval_sum:
+            if len(tokens)>self.eval_examples:
+                reject('Evaluation batch exceeds the proven example limit.')
+            batches=stats.setdefault('evaluation_batches',{})
+            batches['calls']=batches.get('calls',0)+1
+            batches['max_examples']=max(batches.get('max_examples',0),len(tokens))
+        hidden=execute(self.program,self.fn,args[:2],t,reader,factorized=bound)
+        if hidden.shape[:2]!=tokens.shape or hidden.ndim!=3:
+            reject('Mixed prefix hidden axes differ from the proof.')
+        head=bound.weights[self.head]
+        reducer=tied_eval_sum if eval_sum else tied_loss
+        try:
+            result=reducer(hidden.reshape(-1,hidden.shape[-1]),head,labels.reshape(-1),mask.reshape(-1),
+                           self.loss_rows,self.vocab_tile,t,stats.setdefault('tied_loss',{}))
+            return result,hidden
+        except ValueError as exc:
+            reject(str(exc),path=self.head)
+
+    def measure(self,program,entry,args,factors,t,reader,*,stats):
+        """Pool token numerators/counts across proven evaluation batches."""
+        if t.is_grad_enabled():
+            reject('Mixed evaluation requires no-grad execution.')
+        if (self.loss_rows is None or program is not self.loss_plan.program
+                or entry is not self.loss_plan.loss or len(args)!=4):
+            reject('Mixed loss proof does not match this bound entry.')
+        if self.eval_examples is None:
+            return self.evaluate(program,entry,args,factors,t,reader,stats=stats).item()
+        # Validate complete input axes before slicing, including a short tail.
+        tokens,labels,mask=args[1:]
+        if (not all(isinstance(v,t.Tensor) for v in (tokens,labels,mask))
+                or tokens.ndim!=2 or tokens.shape!=labels.shape or tokens.shape!=mask.shape):
+            reject('Labels and mask must share the checked input axes.')
+        totals=[]
+        count=0
+        for i in range(0,len(tokens),self.eval_examples):
+            batch=[args[0],*(v[i:i+self.eval_examples] for v in args[1:])]
+            numerator,n=self.evaluate(program,entry,batch,factors,t,reader,stats=stats,eval_sum=True)
+            totals.append(numerator)
+            count+=n
+        if not count:
+            raise Fault('E-EMPTY','Classification requires nonempty rows and classes.','execute')
+        try:
+            total=math.fsum(totals)
+        except OverflowError:
+            raise Fault('E-NUMERIC','Nonfinite floating-point result.','execute') from None
+        # Arithmetic, not retained storage, determines the range.
+        if not math.isfinite(total) or total>t.finfo(t.float32).max:
+            raise Fault('E-NUMERIC','Nonfinite floating-point result.','execute')
+        return total/count
 
 
 class BoundMixedPrefix:

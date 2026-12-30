@@ -191,7 +191,7 @@ def qwen_plan(reader,program,*,plan_type=MixedPlan):
     return plan
 
 
-def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
+def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan,native_loss=False):
     """Compare whole 32-block prefix/gradient and two LoRA updates on identical rounded bytes."""
     from axl.compiler import Reader
     from axl.cli import command,options,environment
@@ -285,6 +285,10 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
                 h=execute(plan.program,plan.fn,args,t,reader,factorized=reference)
                 cost=masked_cross_entropy(h@tree["p"]["embed"].T,y,mask)
                 sites=0
+            elif native_loss:
+                cost,h=plan._evaluate(program,program["adaptation_loss"],[tree["p"],tokens,y,mask],
+                                      factors,t,reader,stats=stats)
+                sites=sum(k in stats for k in plan.sites.values())
             else:
                 h,sites=plan.prefix(tree,tokens,factors,t,retained=True,stats=stats,reader=reader)
                 cost=tied_loss(h.reshape(-1,h.shape[-1]),tree["p"]["embed"],
@@ -306,15 +310,16 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
             a,_,_=step(eager,left,False,n)
             b,sites,stats=step(mixed,right,True,n)
             groups={k:_compare(a[k],b[k],t) for k in a}
+            head_stats=stats["tied_loss"] if native_loss else stats[plan.head]
             steps.append(dict(step=n,groups=groups,reference_loss=a["loss"]["loss"].item(),
                               mixed_loss=b["loss"]["loss"].item(),
                               observed_retained_projections=sites,
                               projection_cast_elements=max(stats[k]["max_cast_elements"] for k in plan.sites.values()),
-                              head_cast_elements=stats[plan.head]["max_cast_elements"],
+                              head_cast_elements=head_stats["max_cast_elements"],
                               projection_forward_tiles=sum(stats[k]["tiles_forward"] for k in plan.sites.values()),
                               projection_backward_sites=sum("tiles_backward" in stats[k] for k in plan.sites.values()),
-                              head_forward_tiles=stats[plan.head]["forward_tiles"],
-                              head_backward_tiles=stats[plan.head]["backward_tiles"]))
+                              head_forward_tiles=head_stats["forward_tiles"],
+                              head_backward_tiles=head_stats["backward_tiles"]))
             if n==1:
                 saved=json.loads(json.dumps(dict(factors={k:encode_tensor(v) for k,v in right[0].items()},
                                                   moments=right[1].snapshot())))
@@ -324,13 +329,46 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
                     resumed[1].restore(saved["moments"],t)
         r,_,_=step(mixed,resumed,True,2)
         exact=all(_compare(b[k],r[k],t,exact=True)["passed"] for k in b)
+        evaluation={}
+        if native_loss:
+            # Three bounded example batches with unequal active counts 3,1,0.
+            # No held-out data or training selection is involved.
+            ids=t.cat((tokens,tokens[:1]),dim=0)
+            targets=t.cat((y,y[:1]),dim=0)
+            selected=t.zeros_like(targets)
+            selected[0,:3]=1
+            selected[1,0]=1
+            targets[selected==0]=-100
+            entry=program["adaptation_loss"]
+            ev={}
+            with t.no_grad():
+                args=[eager["p"],ids]
+                ref=FactorizedPlan(plan.program,plan.fn,adapter).bind(args,left[0],t)
+                hidden=execute(plan.program,plan.fn,args,t,reader,factorized=ref)
+                expected=masked_cross_entropy(hidden@eager["p"]["embed"].T,targets,selected).item()
+                actual=plan.measure(program,entry,[mixed["p"],ids,targets,selected],
+                                    right[0],t,reader,stats=ev)
+                try:
+                    plan.measure(program,entry,[mixed["p"],ids,targets,t.zeros_like(selected)],
+                                 right[0],t,reader,stats={})
+                except Fault as exc:
+                    empty_rejected=exc.data["code"]=="E-EMPTY"
+                else:
+                    empty_rejected=False
+            evaluation=dict(reference_loss=expected,mixed_loss=actual,active_count=int(selected.sum()),
+                            projected_token_rows=ev["tied_loss"]["forward_projected_rows"],
+                            max_examples_per_batch=ev["evaluation_batches"]["max_examples"],
+                            batches=ev["evaluation_batches"]["calls"],empty_split_rejected=empty_rejected,
+                            passed=math.isclose(expected,actual,rel_tol=RTOL,abs_tol=ATOL)
+                                   and empty_rejected and ev["tied_loss"]["forward_projected_rows"]==ids.numel())
         again,_=plan.validate(mixed,t,retained=True)
         base_exact=all(t.equal(frozen[k],v) for k,v in again.items())
         files_exact=before_file==_digest(packed) and before_shard==_digest(shard)
         # Resident-byte sum over actual uniquely bound tensors, not RSS.
         actual_bytes=sum(v.numel()*v.element_size() for v in again.values())
         return dict(passed=actual_bytes==plan.resident_bytes and exact and base_exact and files_exact
-                    and all(g["passed"] for s in steps for g in s["groups"].values()),
+                    and all(g["passed"] for s in steps for g in s["groups"].values())
+                    and (not native_loss or evaluation["passed"]),
                     runtime_enabled=False,gpu_verified=False,pretrained_verified=False,
                     fixture="32-block reduced-width synthetic CPU, identical stored rounding",
                     retained_leaves=sum(v!="eager-fp32" for v in plan.roles.values()),
@@ -338,7 +376,8 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
                     executed_projection_sites=sites,bound_negative_controls=negatives,
                     resident_bytes=actual_bytes,eager_bytes=sum(v.numel()*v.element_size() for v in _flatten(eager).values()),
                     frozen_base_exact=base_exact,packed_file_unchanged=files_exact,
-                    same_mode_resume_exact=exact,steps=steps,atol=ATOL,rtol=RTOL)
+                    same_mode_resume_exact=exact,steps=steps,atol=ATOL,rtol=RTOL,
+                    **({"evaluation":evaluation} if native_loss else {}))
 
 
 def main():

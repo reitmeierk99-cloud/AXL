@@ -15,114 +15,12 @@ import sys
 import tempfile
 
 from axl.runtime import load_torch
-from axl.mixed_storage import gather, _frozen, _observe
+from axl.mixed_storage import gather, tied_loss
 from verification.factorized_lora_gate import _compare, _rss
 from verification.frozen_storage_gate import _digest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-
-def tied_loss(x,w,y,mask,rows,vocab_tile,t,stats=None):
-    """Compute an active-token mean; upcast at most one vocabulary tile.
-
-    Only first-order hidden gradients. A finite check covers every projected
-    row, including inactive ones; target bounds apply only to active labels.
-    """
-    _frozen(w,t)
-    if (x.ndim != 2 or not x.numel() or x.shape[1] != w.shape[1]
-            or x.dtype != t.float32 or y.shape != (len(x),) or mask.shape != y.shape
-            or y.dtype != t.int64 or mask.dtype != t.int64
-            or any(v.device.type != "cpu" for v in (x,y,mask))
-            or type(rows) is not int or rows <= 0
-            or type(vocab_tile) is not int or vocab_tile <= 0
-            or x.untyped_storage().data_ptr() == w.untyped_storage().data_ptr()
-            or not t.isfinite(x).all().item()):
-        raise ValueError("Invalid hidden input, labels, mask or tile.")
-    if ((mask!=0)&(mask!=1)).any().item():
-        raise ValueError("Invalid binary mask.")
-    active = mask.bool()
-    count = int(active.sum().item())
-    if not count or ((y[active]<0)|(y[active]>=len(w))).any().item():
-        raise ValueError("Empty loss or invalid active target.")
-    if stats is None:
-        stats = {}
-
-    def project(h,weight,j,phase):
-        piece = weight[j:j+vocab_tile].float()
-        _observe(stats,"max_cast_elements",piece)
-        _observe(stats,"max_"+phase+"_cast_elements",piece)
-        if not t.isfinite(piece).all().item():
-            raise ValueError("Nonfinite frozen head weight.")
-        logits = h @ piece.T
-        _observe(stats,"max_logits_elements",logits)
-        _observe(stats,"max_"+phase+"_logits_elements",logits)
-        stats[phase+"_tiles"] = stats.get(phase+"_tiles",0)+1
-        if not t.isfinite(logits).all().item():
-            raise ValueError("Nonfinite tied-head projection.")
-        return piece,logits
-
-    class TiedCE(t.autograd.Function):
-        @staticmethod
-        def forward(ctx, hidden, weight, labels, selected):
-            # Running maximum and denominator, combined across ALL vocab rows.
-            # Save only compact normalizers and frozen table, not logits.
-            maxima = hidden.new_empty(len(hidden))
-            denominators = hidden.new_empty(len(hidden))
-            total = hidden.new_zeros(())
-            for i in range(0,len(hidden),rows):
-                h = hidden[i:i+rows]
-                a = selected[i:i+rows]
-                target = labels[i:i+rows]
-                m = h.new_full((len(h),),-float("inf"))
-                d = h.new_zeros(len(h))
-                correct = h.new_zeros(len(h))
-                for j in range(0,len(weight),vocab_tile):
-                    piece,z = project(h,weight,j,"forward")
-                    next_m = t.maximum(m,z.max(dim=1).values)
-                    d = d*t.exp(m-next_m)+t.exp(z-next_m[:,None]).sum(dim=1)
-                    m = next_m
-                    found = a & (target>=j) & (target<j+len(piece))
-                    correct[found] = z[found,target[found]-j]
-                    del piece,z
-                maxima[i:i+len(h)] = m
-                denominators[i:i+len(h)] = d
-                # Subtract selected target before adding log(sum), avoiding
-                # cancellation from forming max+log(sum) at large magnitudes.
-                total = total+((m[a]-correct[a])+d[a].log()).sum()
-            loss = total/count
-            if not t.isfinite(total).item() or not t.isfinite(loss).item():
-                raise ValueError("Nonfinite tied-head loss.")
-            ctx.save_for_backward(hidden,weight,labels,selected,maxima,denominators)
-            return loss
-
-        @staticmethod
-        @t.autograd.function.once_differentiable
-        def backward(ctx,upstream):
-            hidden,weight,labels,selected,maxima,denominators = ctx.saved_tensors
-            gradient = t.zeros_like(hidden)
-            for i in range(0,len(hidden),rows):
-                a = selected[i:i+rows]
-                if not a.any().item():
-                    continue  # Forward already checked every inactive row.
-                h = hidden[i:i+rows][a]
-                target = labels[i:i+rows][a]
-                m = maxima[i:i+rows][a]
-                d = denominators[i:i+rows][a]
-                dx = t.zeros_like(h)
-                for j in range(0,len(weight),vocab_tile):
-                    piece,z = project(h,weight,j,"backward")
-                    probabilities = t.exp(z-m[:,None])/d[:,None]
-                    found = (target>=j)&(target<j+len(piece))
-                    probabilities[found,target[found]-j] -= 1.
-                    # Apply reduction and upstream before accumulating products.
-                    dx.add_((probabilities*(upstream/count)) @ piece)
-                    del piece,z,probabilities
-                gradient[i:i+rows][a] = dx
-            if not t.isfinite(gradient).all().item():
-                raise ValueError("Nonfinite tied-head gradient.")
-            return gradient,None,None,None
-
-    return TiedCE.apply(x,w,y,active)
 
 
 def _limits(vocab,width,positions,rank,rows,vocab_tile):

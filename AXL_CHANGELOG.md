@@ -35,6 +35,45 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-30 — Candidate 0.45 internal mixed-storage tied loss
+
+**Change.** Use the existing checked native mixed CPU prefix and frozen
+BF16 tied head for bounded FP32 loss, gradient and pooled evaluation.
+
+**Syntax.** No public syntax, CLI mode or checkpoint format. Internal
+`NativeMixedPlan(..., loss_rows=R, vocab_tile=V, eval_examples=E)` enables
+explicit two-axis loss tiling and optional proven evaluation cap. Both
+loss tiles required; prefix-only signature remains unchanged. Reproduce
+with `python -B -m verification.native_mixed_loss_gate --out receipt.json`.
+
+**Semantics and pitfalls.** Native checked prefix and sole tied CE proof,
+FP32 arithmetic, frozen BF16 storage; finite-check all forward logits
+including inactive rows, check only active labels; recompute first-order
+hidden gradients. Valid entirely inactive no-grad batch returns (0,0),
+full inactive loss or split rejects. Pool numerators and active counts,
+never average batch means; combined numerator must fit FP32, not BF16.
+No public recipe, checkpoint/resume, artifact selection or held-out
+integration, actual Qwen weights, GPU fit or new capability claim.
+
+**Files.** `axl/mixed_storage.py`, existing tied/mixed verification gates,
+`verification/native_mixed_loss_gate.py`, `tests/test_native_mixed_loss.py`,
+[design](design/Native_Mixed_Loss.md),
+[receipt](examples/qwen35-text/evidence/native-mixed-loss-receipt.json).
+
+**Verified.** CPU Python 3.12.14 / torch 2.7.1+cpu: all 32 reduced-width
+synthetic blocks, two updates, 200 retained projections per update,
+198 backward; exact eager reference losses 3.774958610534668 and
+3.7558512687683105, all gradient/factor/moment groups within atol 2e-6 /
+rtol 2e-5. Manual replay exact, frozen packed bytes unchanged.
+Evaluation three cap-1 batches (3,1,0 active), 18 projected rows:
+3.7409735321998596 vs eager 3.740973472595215. Independent and actual
+checked AXL selector fixtures select A 0.4617938332 over B 0.6931471806
+under regrouping and permutation; incorrect unweighted mean selects B.
+FP32 range checked above BF16 max and above FP32 max. Five focused
+tests passed; full offline suite `python -B -m unittest discover -s tests -v`
+402 run, 398 passed, four optional skips, 734.908 seconds, zero audited
+Python socket attempts. Capability snapshot unchanged.
+
 ### 2026-12-30 — Candidate 0.45 internal native mixed-storage prefix
 
 **Change.** Retain proven packed frozen BF16 projections and tied embedding
