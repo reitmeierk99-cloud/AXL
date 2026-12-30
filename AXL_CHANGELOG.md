@@ -35,6 +35,40 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-30 — Candidate 0.45 complete-graph mixed frozen storage qualification
+
+**Change.** Verification-only per-leaf packed storage policy across all
+32 synthetic Qwen text blocks.
+
+**Syntax.** No source or runtime mode changes.
+`python -B -m verification.mixed_storage_gate --out receipt.json`
+reproduces the experiment.
+
+**Semantics and pitfalls.** Retain BF16 only for 200 proven single-consumer
+frozen RHS projection leaves and one direct tied embedding/head. Keep
+225 other leaves and all arithmetic FP32. Reject mismatched dimensions,
+source dtype, repeated or unsupported matrix consumers, trainable and
+aliased base leaves. Compare identical synthetic stored rounding, not
+unrounded FP32 vs quantized weights. The mixed evaluator is experimental;
+the native runtime and checkpoint formats are unchanged. Full-size shape
+accounting is not measured peak memory or evidence of real shard dtypes.
+
+**Files.** `verification/mixed_storage_gate.py`,
+`tests/test_mixed_storage_gate.py`, `design/Mixed_Storage_Qualification.md`,
+`examples/qwen35-text/evidence/mixed-storage-receipt.json`,
+`AXL_REFERENCE.md`, `verification/README.md`.
+
+**Verified** — Python 3.12.14, Torch 2.7.1+cpu, Linux. Actual reduced-width
+synthetic packed BF16/F32 graph, 12 positions/9 active, five rank-four
+LoRAs, two AdamW updates. All 200 retained projections execute; 198 receive
+backpropagation. Unique bound base bytes 394,112 → 212,512; maximum explicit
+projection/head casts 320/112 elements. Losses exactly match; hidden,
+gradients, factors and moments within atol 2e-6/rtol 2e-5. In-process
+factor/moment restore exact, frozen base and source files unchanged.
+Four focused tests passed; full pinned suite ran 394 (390 passed, four
+optional skips), 699.850 s, zero audited Python socket attempts.
+Real pretrained bytes, native mixed-loader execution and CUDA unverified.
+
 ### 2026-12-30 — Candidate 0.45 frozen tied embedding/head qualification
 
 **Change.** Verification-only BF16 tied input embedding and vocabulary head

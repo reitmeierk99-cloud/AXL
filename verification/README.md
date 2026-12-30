@@ -12,3 +12,5 @@ Use a normal checkout with its own .git directory. On PowerShell the same comman
 For the synthetic full-vocabulary native CPU training memory comparison (not CUDA or pretrained-model qualification), see [Native CPU Memory Qualification](../design/Native_CPU_Memory_Qualification.md).
 For frozen BF16 packed storage and bounded FP32 projection on a synthetic CPU matrix (not a runtime mode), see [Frozen Storage Qualification](../design/Frozen_Storage_Qualification.md).
 For the separate tied embedding and vocabulary-head CPU storage/tiling proof, see [Tied Storage Qualification](../design/Tied_Storage_Qualification.md).
+
+For the complete reduced-width Qwen graph mixed frozen-storage policy (verification only), see [Mixed Storage Qualification](../design/Mixed_Storage_Qualification.md).
