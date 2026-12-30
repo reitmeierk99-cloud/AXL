@@ -107,7 +107,7 @@ class MixedPlan:
             pointers.add(ptr)
         return leaves,pointers
 
-    def prefix(self,tree,tokens,factors,t,*,retained,stats):
+    def prefix(self,tree,tokens,factors,t,*,retained,stats,reader=None):
         leaves,pointers=self.validate(tree,t,retained=retained)
         shapes=self.adapter.factor_shapes()
         if set(factors)!=set(shapes):
@@ -177,7 +177,7 @@ class MixedPlan:
         return hidden,len(visited)
 
 
-def qwen_plan(reader,program):
+def qwen_plan(reader,program,*,plan_type=MixedPlan):
     """Only explicitly named Qwen matrix roles; keep tiny/sensitive decay gates eager."""
     adapter=reader.adapters["attention_delta"]
     paths=[]
@@ -185,13 +185,13 @@ def qwen_plan(reader,program):
         roles=("ff.gate","ff.up","ff.down")
         roles+=("q","k","v","o") if layer%4==3 else ("qkv","z","out")
         paths.extend(f"p.l{layer}.{role}" for role in roles)
-    plan=MixedPlan(program,program["adaptation_loss"],adapter,paths)
+    plan=plan_type(program,program["adaptation_loss"],adapter,paths)
     if len(plan.roles)!=426 or len(plan.sites)!=200:
         reject("Expected the pinned 32-block Qwen text layout.")
     return plan
 
 
-def tiny_receipt(example=ROOT/"examples/qwen35-text"):
+def tiny_receipt(example=ROOT/"examples/qwen35-text",*,plan_type=MixedPlan):
     """Compare whole 32-block prefix/gradient and two LoRA updates on identical rounded bytes."""
     from axl.compiler import Reader
     from axl.cli import command,options,environment
@@ -208,7 +208,7 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text"):
         shutil.copyfile(example/"text.axl",source)
         reader=Reader(source.read_text(),source)
         program=reader.compile()
-        plan=qwen_plan(reader,program)
+        plan=qwen_plan(reader,program,plan_type=plan_type)
         adapter=plan.adapter
         original=Catalog(tiny/"model.safetensors.index.json",True)
         bindings=reader.weight_imports["pretrained"].bindings
@@ -286,7 +286,7 @@ def tiny_receipt(example=ROOT/"examples/qwen35-text"):
                 cost=masked_cross_entropy(h@tree["p"]["embed"].T,y,mask)
                 sites=0
             else:
-                h,sites=plan.prefix(tree,tokens,factors,t,retained=True,stats=stats)
+                h,sites=plan.prefix(tree,tokens,factors,t,retained=True,stats=stats,reader=reader)
                 cost=tied_loss(h.reshape(-1,h.shape[-1]),tree["p"]["embed"],
                                y.flatten(),mask.flatten(),3,7,t,stats[plan.head])
             gradients=t.autograd.grad(cost,(h,*factors.values()))

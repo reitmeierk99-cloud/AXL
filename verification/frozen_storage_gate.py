@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 from axl.runtime import load_torch
+from axl.mixed_storage import frozen_projection
 from verification.factorized_lora_gate import _compare, _rss
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,58 +44,6 @@ def storage_estimate(source=EXAMPLE):
                 hypothetical_bf16_remaining_of_16gib=16*2**30-2*base-4*factor_bytes,
                 actual_shard_dtypes_verified=False, device_fit_verified=False,
                 scope="Shape arithmetic only, excludes activation, tile, allocator and device overhead. Not the actual shard dtype inventory.")
-
-
-def frozen_projection(x, w, tile, torch, stats=None):
-    """First-order only; frozen CPU BF16 matrix and FP32 input/output/gradient."""
-    from torch.autograd.function import once_differentiable
-    if (x.dtype != torch.float32 or w.dtype != torch.bfloat16 or w.requires_grad
-            or x.device.type != "cpu" or w.device.type != "cpu"
-            or x.ndim < 2 or w.ndim != 2 or x.shape[-1] != w.shape[0]
-            or not x.numel() or not w.numel()
-            or type(tile) is not int or not 1 <= tile <= w.shape[1]
-            or not torch.isfinite(x).all().item()):
-        raise ValueError("Invalid frozen BF16 projection operands or tile.")
-    if stats is None:
-        stats = {}
-
-    def cast(weight, first, phase):
-        piece = weight[:,first:first+tile].to(torch.float32)
-        if not torch.isfinite(piece).all().item():
-            raise ValueError("Nonfinite frozen projection weight.")
-        stats["max_cast_elements"] = max(stats.get("max_cast_elements",0),piece.numel())
-        key = "tiles_"+phase
-        stats[key] = stats.get(key,0)+1
-        return piece
-
-    class Projection(torch.autograd.Function):
-        @staticmethod
-        def forward(ctx, value, weight):
-            ctx.save_for_backward(weight)
-            out = torch.empty((*value.shape[:-1],weight.shape[1]),dtype=torch.float32)
-            for first in range(0,weight.shape[1],tile):
-                piece = cast(weight,first,"forward")
-                out[...,first:first+tile] = value @ piece
-                del piece
-            if not torch.isfinite(out).all().item():
-                raise ValueError("Nonfinite projection output.")
-            return out
-
-        @staticmethod
-        @once_differentiable
-        def backward(ctx, dy):
-            weight, = ctx.saved_tensors
-            if not torch.isfinite(dy).all().item():
-                raise ValueError("Nonfinite projection gradient.")
-            dx = torch.zeros((*dy.shape[:-1],weight.shape[0]),dtype=torch.float32)
-            for first in range(0,weight.shape[1],tile):
-                piece = cast(weight,first,"backward")
-                dx.add_(dy[...,first:first+tile] @ piece.T)
-                del piece
-            if not torch.isfinite(dx).all().item():
-                raise ValueError("Nonfinite input gradient.")
-            return dx,None
-    return Projection.apply(x,w)
 
 
 def _digest(path):

@@ -1,0 +1,130 @@
+{
+  "atol": 2e-06,
+  "bound_negative_controls": [
+    "wrong_source_dtype",
+    "alias",
+    "trainable",
+    "wrong_bound_dtype"
+  ],
+  "eager_bytes": 394112,
+  "eager_leaves": 225,
+  "executed_projection_sites": 200,
+  "fixture": "32-block reduced-width synthetic CPU, identical stored rounding",
+  "frozen_base_exact": true,
+  "gpu_verified": false,
+  "native_checkpoint_verified": false,
+  "native_loss_verified": false,
+  "native_prefix_dispatch": true,
+  "packed_file_unchanged": true,
+  "passed": true,
+  "pretrained_verified": false,
+  "public_training_mode": false,
+  "resident_bytes": 212512,
+  "retained_leaves": 201,
+  "rtol": 2e-05,
+  "runtime_enabled": false,
+  "same_mode_resume_exact": true,
+  "scope": "Actual native runtime.execute prefix; experimental tiled CE and manual two-update state replay.",
+  "steps": [
+    {
+      "groups": {
+        "factor_gradients": {
+          "count": 1600,
+          "max_abs": 2.421438694000244e-08,
+          "passed": true,
+          "violations": 0
+        },
+        "factors": {
+          "count": 1600,
+          "max_abs": 1.043081283569336e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden": {
+          "count": 192,
+          "max_abs": 7.152557373046875e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden_gradient": {
+          "count": 192,
+          "max_abs": 1.3969838619232178e-09,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "moments": {
+          "count": 3200,
+          "max_abs": 2.3283064365386963e-09,
+          "passed": true,
+          "violations": 0
+        }
+      },
+      "head_backward_tiles": 28,
+      "head_cast_elements": 112,
+      "head_forward_tiles": 28,
+      "mixed_loss": 3.774958610534668,
+      "observed_retained_projections": 200,
+      "projection_backward_sites": 198,
+      "projection_cast_elements": 320,
+      "projection_forward_tiles": 1112,
+      "reference_loss": 3.774958610534668,
+      "step": 1
+    },
+    {
+      "groups": {
+        "factor_gradients": {
+          "count": 1600,
+          "max_abs": 2.60770320892334e-08,
+          "passed": true,
+          "violations": 0
+        },
+        "factors": {
+          "count": 1600,
+          "max_abs": 2.1420419216156006e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden": {
+          "count": 192,
+          "max_abs": 5.960464477539062e-07,
+          "passed": true,
+          "violations": 0
+        },
+        "hidden_gradient": {
+          "count": 192,
+          "max_abs": 1.3969838619232178e-09,
+          "passed": true,
+          "violations": 0
+        },
+        "loss": {
+          "count": 1,
+          "max_abs": 0.0,
+          "passed": true,
+          "violations": 0
+        },
+        "moments": {
+          "count": 3200,
+          "max_abs": 2.7939677238464355e-09,
+          "passed": true,
+          "violations": 0
+        }
+      },
+      "head_backward_tiles": 28,
+      "head_cast_elements": 112,
+      "head_forward_tiles": 28,
+      "mixed_loss": 3.7558512687683105,
+      "observed_retained_projections": 200,
+      "projection_backward_sites": 198,
+      "projection_cast_elements": 320,
+      "projection_forward_tiles": 1112,
+      "reference_loss": 3.7558512687683105,
+      "step": 2
+    }
+  ]
+}

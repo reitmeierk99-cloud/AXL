@@ -15,40 +15,11 @@ import sys
 import tempfile
 
 from axl.runtime import load_torch
+from axl.mixed_storage import gather, _frozen, _observe
 from verification.factorized_lora_gate import _compare, _rss
 from verification.frozen_storage_gate import _digest
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def _frozen(w, t):
-    if (w.ndim != 2 or not w.numel() or w.dtype != t.bfloat16
-            or w.requires_grad or w.device.type != "cpu"):
-        raise ValueError("Expected frozen CPU BF16 table [V,H].")
-
-
-def _observe(stats, key, tensor):
-    stats[key] = max(stats.get(key, 0), tensor.numel())
-
-
-def gather(w, ids, rows, t, stats=None):
-    _frozen(w,t)
-    if (ids.ndim != 1 or not ids.numel() or ids.dtype != t.int64
-            or ids.device.type != "cpu" or type(rows) is not int or rows <= 0
-            or ((ids < 0) | (ids >= len(w))).any().item()):
-        raise ValueError("Invalid token IDs or gather tile.")
-    if stats is None:
-        stats = {}
-    out = t.empty((len(ids),w.shape[1]),dtype=t.float32)
-    for i in range(0,len(ids),rows):
-        selected = w.index_select(0,ids[i:i+rows])
-        piece = selected.float()
-        if not t.isfinite(piece).all().item():
-            raise ValueError("Nonfinite gathered embedding.")
-        _observe(stats,"max_gather_elements",piece)
-        out[i:i+rows] = piece
-        del selected,piece
-    return out
 
 
 def tied_loss(x,w,y,mask,rows,vocab_tile,t,stats=None):

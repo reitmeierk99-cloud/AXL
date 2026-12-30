@@ -35,6 +35,45 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-30 — Candidate 0.45 internal native mixed-storage prefix
+
+**Change.** Retain proven packed frozen BF16 projections and tied embedding
+in the internal native CPU f32 execution prefix.
+
+**Syntax.** No new AXL syntax, public training flag, checkpoint mode or
+capability claim. Internal `NativeMixedPlan(program, loss, adapter,
+projections, projection_tile=N, gather_rows=M)` records an explicit storage
+signature; `load` requires the caller's verified packed model, `bind` binds
+actual tensors, and the existing native `runtime.execute` dispatch visits
+the proven matmul, LoRA and embedding call sites. Reproduce with
+`python -B -m verification.native_mixed_prefix_gate --out receipt.json`.
+
+**Semantics and pitfalls.** No automatic BF16 rounding or BF16 math. Other
+leaves remain FP32. Require correct source dtype, checked graph, exact
+operand identity, frozen unique base storage, no aliasing factors or
+tokens, matching bound record and complete visit coverage. Only the prefix
+is integrated; experimental CE and manual state replay remain in the
+qualification. Do not use as a public recipe, checkpoint, held-out scoring
+or GPU mode yet. Full Qwen weights and physical device fit are unverified.
+
+**Files.** `axl/mixed_storage.py`, three historical storage verification
+modules (shared projection/gather primitives and parameterized fixture),
+`verification/native_mixed_prefix_gate.py`, `tests/test_native_mixed_prefix.py`,
+[design](design/Native_Mixed_Prefix.md) and
+[receipt](examples/qwen35-text/evidence/native-mixed-prefix-receipt.json).
+
+**Verified.** Python 3.12.14 / torch 2.7.1+cpu: native prefix over the
+whole reduced-width 32-block synthetic graph executes 200 retained
+projections each of two updates, 198 backward sites; loss exactly matches
+FP32 reference (3.774958610534668, 3.7558512687683105), all compared
+hidden/gradient/parameter/moment groups within atol 2e-6 / rtol 2e-5.
+Manual second-step replay exact, source and packed bytes unchanged.
+Actual unique bound base bytes 212,512 vs 394,112 (not peak memory).
+Three focused tests passed, including native mixed ordinary LoRA dispatch,
+wrong graph/operand, stale record and alias rejection. Full offline
+`python -B -m unittest discover -s tests -v`: 397 run, 393 passed,
+four optional skips, 886.688 seconds, zero audited Python socket attempts.
+
 ### 2026-12-30 — Candidate 0.45 complete-graph mixed frozen storage qualification
 
 **Change.** Verification-only per-leaf packed storage policy across all
