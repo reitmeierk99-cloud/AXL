@@ -211,6 +211,19 @@ def build(opt, reader, program, torch, env):
     factorized = getattr(opt,"factorized_lora",False)
     plans = None
     loss_plan = None
+    mixed_policy = getattr(opt,"mixed_storage",None)
+    if mixed_policy is not None:
+        from .mixed_storage import MixedRecipeLoss
+        if (not recipe.adapter or not recipe.dataset or not recipe.from_model
+                or Path(recipe.from_model).suffix.lower()!=".axlw" or recipe.from_weights
+                or recipe.corpus or recipe.metric or getattr(opt,"checkpoint_study",None)
+                or getattr(opt,"probe_observer",None) or getattr(opt,"stream_text",False)
+                or factorized or getattr(opt,"bounded_loss_rows",None) is not None
+                or getattr(opt,"bounded_eval_examples",None) is not None
+                or reader.precision!="f32"):
+            raise Fault("E-MIXED-STORAGE-GATE","Choose an ordinary packed from_model CPU f32 adapter recipe without metric, study or probe.")
+        loss_plan=MixedRecipeLoss(mixed_policy,program,program[recipe.loss],reader.adapters[recipe.adapter])
+        factorized=True
     tile_rows = getattr(opt,"bounded_loss_rows",None)
     if tile_rows is not None:
         from .bounded_loss import BoundedLossPlan
@@ -246,7 +259,7 @@ def build(opt, reader, program, torch, env):
                                    if recipe.optimizer=="adamw" else None,
                              max_steps=opt.max_steps, checkpoint=opt.checkpoint, resume=opt.resume, model_out=model,
                              metric=recipe.metric,controls=recipe,max_batches=getattr(opt,"max_batches",None),
-                             stream_text=getattr(opt,"stream_text",False),projection_plans=plans,loss_plan=loss_plan,
+                             stream_text=getattr(opt,"stream_text",False),projection_plans=plans,loss_plan=loss_plan,mixed_policy=mixed_policy,
                              capture_history=False,trace_updates=getattr(opt,"trace_updates",False),
                              audit_updates=getattr(opt,"audit_updates",False),probe_observer=observer,checkpoint_study=study)
     if recipe.from_weights:
@@ -278,5 +291,6 @@ def build(opt, reader, program, torch, env):
                       selected=choice.get("best"),early_stopped=choice.get("early_stopped",False),
                       **({"lora_execution":result["lora_execution"]} if "lora_execution" in result else {}),
                       **({"loss_execution":result["loss_execution"],"loss_tiles":result["loss_tiles"]} if "loss_execution" in result else {}),
-                      **({"eval_batches":result["eval_batches"]} if "eval_batches" in result else {}))
+                      **({"eval_batches":result["eval_batches"]} if "eval_batches" in result else {}),
+                      **({"mixed_storage":result["mixed_storage"]} if "mixed_storage" in result else {}))
     return dict(recipe=name, **{key:str(model.resolve()) if result["model_step"] is not None else None}, **result)

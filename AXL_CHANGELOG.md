@@ -35,6 +35,52 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-30 — Candidate 0.45 opt-in mixed packed-base training recipe
+
+**Change.** Connect native mixed frozen BF16 storage and FP32 loss to
+the ordinary checked AXL CPU adapter build, selected export and resume.
+
+**Syntax.** `axl build SOURCE --recipe NAME --mixed-storage POLICY.json`.
+The `axl-mixed-storage-1` policy declares unique frozen projection paths
+and positive projection_tile, gather_rows, loss_rows, vocab_tile,
+eval_examples. No new AXL grammar. Use unchanged contents for resume.
+
+**Semantics and pitfalls.** Restrict to unsharded ordinary `.axlw`
+from_model adapter recipes, CPU f32, no separate metric/study. Source
+BF16 required for retained leaves; never auto-round. Bind actual packed
+leaves once, share roots across train and validation. Canonical eager
+FP32 base hash via bounded chunks; verify frozen identity/version at
+checkpoints and actual logical digest before export. Versioned policy
+in signature. Standard dense adapter output selected by validation;
+normal inference/merge may require much more memory. Explicitly reject
+mixed probe and selected holdout until independently qualified;
+other execution flags, backend/precision, corpus/shards and from_weights
+are not supported. Default routes unchanged. No pretrained/GPU fit
+claim or new release version.
+
+**Files.** CLI, recipe/dataset binder and trainer, native mixed plan bridge,
+bounded base hash, selected holdout gate; static capability snapshot,
+reference and [design](design/Mixed_Storage_Recipe.md),
+[example policy](examples/qwen35-text/mixed-storage.example.json),
+[receipt](examples/qwen35-text/evidence/mixed-recipe-receipt.json),
+`tests/test_mixed_recipe.py`.
+
+**Verified.** Python 3.12.14 / torch 2.7.1+cpu, actual CLI build on 32-block
+reduced-width synthetic packed Qwen-shaped base: 5 train/3 validation,
+six updates, two entirely inactive validation examples. 201 BF16 and
+225 FP32 source leaf loads, no retained source widened; 212,512 vs
+394,112 unique bound base bytes (not peak RAM). Eager parity within
+atol 2e-6 / rtol 2e-5; train loss 3.7274477105391655 to 3.6924870641607987,
+validation 3.7850165367126465 to 3.77677583694458. Selected step 3 of 6
+(min_delta 1, patience 1), factors equal checkpoint-selected weights,
+fresh resume after step 2 gives byte-exact JSON checkpoint and adapter.
+Changed/omitted mode rejects; frozen mutation/missing leaves reject;
+canonical bounded hash equals eager even across noncontiguous chunks.
+Standard adapter predict within tolerance and same-adapter merged reload
+exact. Packed base unchanged. Three focused tests passed in 59.446 s;
+full offline suite 405 run, 401 passed, 4 optional skips, 720.074 s,
+zero audited Python socket attempts. Capability snapshot matches.
+
 ### 2026-12-30 — Candidate 0.45 internal mixed-storage tied loss
 
 **Change.** Use the existing checked native mixed CPU prefix and frozen

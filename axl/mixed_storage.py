@@ -484,3 +484,57 @@ class BoundMixedPrefix:
 class DispatchSites:
     def __init__(self,sites):
         self.sites=sites
+
+
+class MixedRecipeLoss:
+    """Opt-in bridge to the existing dataset trainer's bounded loss interface.
+
+    Only ordinary packed-base build; no duplicated model or probe snapshots.
+    """
+    def __init__(self,path,program,loss,adapter):
+        import json
+        from .safeweights import object_json
+        try:
+            raw=object_json(path.read_bytes())
+        except (OSError,ValueError,Fault) as exc:
+            reject("Invalid mixed storage policy.",reason=str(exc))
+        fields={"format","projections","projection_tile","gather_rows","loss_rows","vocab_tile","eval_examples"}
+        if (not isinstance(raw,dict) or set(raw)!=fields or raw["format"]!="axl-mixed-storage-1"
+                or not isinstance(raw["projections"],list) or not raw["projections"]
+                or any(not isinstance(x,str) or not x for x in raw["projections"])
+                or any(type(raw[k]) is not int or raw[k]<=0 for k in fields-{"format","projections"})):
+            reject("Supply an explicit complete mixed storage policy with positive tile and evaluation limits.")
+        self.native=NativeMixedPlan(program,loss,adapter,raw["projections"],
+                    **{k:raw[k] for k in fields-{"format","projections"}})
+        self.signature=self.native.signature
+        self.tiles={}
+        self.evidence={}
+        self.leaves=None
+
+    def load(self,base,t):
+        weights=self.native.load(base,t,retained=True)
+        leaves,_=self.native.validate(weights,t,retained=True)
+        self.leaves=leaves
+        self.versions={k:v._version for k,v in leaves.items()}
+        bf16=sum(v.dtype==t.bfloat16 for v in leaves.values())
+        self.evidence=dict(resident_bytes=sum(v.numel()*v.element_size() for v in leaves.values()),
+                           retained_bf16_leaves=bf16,eager_fp32_leaves=len(leaves)-bf16,
+                           frozen_unchanged=False,device_fit_verified=False)
+        return weights,{k:v.dtype for k,v in leaves.items()}
+
+    def check_frozen(self,arguments,t):
+        current,_=self.native.validate({self.native.root:arguments[self.native.root]},t,retained=True)
+        if (self.leaves is None or set(current)!=set(self.leaves)
+                or any(v is not self.leaves[k] or v._version!=self.versions[k] for k,v in current.items())):
+            reject("Frozen base changed during mixed training.")
+
+    def evaluate(self,program,entry,args,factors,t,reader,*,weight_checks=None,stage):
+        return self.native.evaluate(program,entry,args,factors,t,reader,stats=self.tiles.setdefault(stage,{}))
+
+    def measure(self,program,entry,args,factors,t,reader,*,weight_checks=None,stage):
+        return self.native.measure(program,entry,args,factors,t,reader,stats=self.tiles.setdefault(stage,{}))
+
+    def report(self):
+        return dict(loss_execution=self.signature,loss_tiles=self.tiles,
+                    eval_batches={k:v["evaluation_batches"] for k,v in self.tiles.items() if "evaluation_batches" in v},
+                    mixed_storage=self.evidence)

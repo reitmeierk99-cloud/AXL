@@ -1,0 +1,184 @@
+"""Actual build/resume, mixed packed BF16 storage; no probe or GPU claims."""
+import ctypes
+import json
+from pathlib import Path
+import subprocess
+import sys
+import unittest
+from axl.compiler import Reader
+from axl.runtime import load_torch
+from axl.safeweights import Catalog,write_shard
+import test_qwen35_lora as fixture
+from test_qwen35_lora import cli,ROOT
+from verification.mixed_storage_gate import qwen_plan,MixedPlan
+
+
+class MixedRecipeTests(unittest.TestCase):
+    setUp=fixture.QwenLoraTests.setUp
+
+    def prepare(self):
+        t=load_torch()
+        self.src.write_text(self.src.read_text().replace("batch_size 2 epochs 2",
+            "select min loss min_delta 1 patience 1\n    batch_size 2 epochs 2"))
+        reader=Reader(self.src.read_text(),self.src)
+        plan=qwen_plan(reader,reader.compile(),plan_type=MixedPlan)
+        old=Catalog(self.root/"model.safetensors.index.json",True)
+        rows={}
+        for b in reader.weight_imports["pretrained"].bindings:
+            _,_,desc=old.entries[b.source]
+            if plan.roles[b.target]!="eager-fp32":
+                v,_=old.load(b.source,t); v=v.bfloat16().contiguous()
+                rows[b.source]=(desc["shape"],"BF16",ctypes.string_at(v.data_ptr(),v.numel()*2))
+            else:
+                rows[b.source]=(desc["shape"],desc["dtype"],old.raw(b.source))
+        shard=self.root/"mixed.safetensors"
+        write_shard(shard,rows)
+        (self.root/"model.safetensors.index.json").write_text(json.dumps({"weight_map":{k:shard.name for k in rows}},sort_keys=True))
+        self.policy=self.root/"storage-policy.json"
+        self.settings=dict(format="axl-mixed-storage-1",projections=sorted(k for k,v in plan.roles.items() if v=="projection-bf16"),
+            projection_tile=5,gather_rows=3,loss_rows=3,vocab_tile=7,eval_examples=1)
+        self.policy.write_text(json.dumps(self.settings))
+        self.base=self.root/"base.axlw"
+        cli("import-weights",self.src,"--out",self.base)
+        for label,n,start in (("train",5,1),("validation",3,20)):
+            tokens=[[start+i+j for j in range(6)] for i in range(n)]
+            mask=([[1,0,0,0,1,1],[1,1,1,1,0,1],[1,0,0,0,1,1],[1,1,1,1,0,1],[1,0,0,0,1,1]]
+                  if label=="train" else [[0]*6,[0]*6,[1,1,0,1,0,1]])
+            y=[[v+1 if active else -99 for v,active in zip(row,m)] for row,m in zip(tokens,mask)]
+            (self.root/"lora-fixture"/(label+".json")).write_text(json.dumps(dict(ids=[f"{label}-{i}" for i in range(n)],
+                            inputs=dict(tokens=tokens,targets=y,mask=mask))))
+
+    def build(self,name,*flags,mixed=True):
+        return cli("build",self.src,"--recipe","adapt",
+                   *(("--mixed-storage",self.policy) if mixed else ("--factorized-lora",)),
+                   "--adapter-out",self.root/(name+".json"),"--checkpoint",self.root/(name+".ck"),
+                   *flags)
+
+    def reject(self,*args,code):
+        r=subprocess.run([sys.executable,"-B","-m","axl",*map(str,args)],cwd=ROOT,capture_output=True,text=True)
+        self.assertNotEqual(r.returncode,0,r.stdout)
+        self.assertEqual(json.loads(r.stderr)["code"],code,r.stderr)
+
+    def test_native_build_resume_and_standard_adapter_reload(self):
+        self.prepare()
+        original=self.base.read_bytes()
+        dense=self.build("dense","--audit-updates",mixed=False)
+        mixed=self.build("mixed","--audit-updates")
+        self.assertEqual(mixed["step"],6)
+        self.assertEqual(mixed["model_step"],3)
+        self.assertEqual(mixed["loss_execution"]["mode"],"mixed-loss-v1")
+        evidence=mixed["mixed_storage"]
+        self.assertEqual(evidence["resident_bytes"],212512)
+        self.assertEqual(evidence["retained_bf16_leaves"],201)
+        self.assertEqual(evidence["eager_fp32_leaves"],225)
+        self.assertTrue(evidence["frozen_unchanged"])
+        self.assertEqual(mixed["loss_tiles"]["training"]["tied_loss"]["max_cast_elements"],112)
+        self.assertEqual(mixed["eval_batches"]["validation_eval"]["calls"],6)
+        self.assertEqual(mixed["loss_tiles"]["validation_eval"]["tied_loss"]["forward_projected_rows"],36)
+        t=load_torch()
+        def compare(a,b):
+            t.testing.assert_close(t.tensor(a),t.tensor(b),atol=2e-6,rtol=2e-5)
+        for a,b in zip(dense["updates"],mixed["updates"],strict=True):
+            self.assertEqual(a["ids"],b["ids"])
+            for key in ("loss","after"):
+                compare(a[key],b[key])
+            for key in ("gradients","weights"):
+                for p in a[key]:
+                    compare(a[key][p],b[key][p])
+        for a,b in zip(dense["metrics"],mixed["metrics"],strict=True):
+            compare(a["validation_loss"],b["validation_loss"])
+            compare(a["training_loss"],b["training_loss"])
+        self.build("first","--max-steps",2)
+        self.build("resumed","--resume",self.root/"first.ck")
+        self.assertEqual((self.root/"mixed.ck").read_bytes(),(self.root/"resumed.ck").read_bytes())
+        self.assertEqual((self.root/"mixed.json").read_bytes(),(self.root/"resumed.json").read_bytes())
+        state=json.loads((self.root/"mixed.ck").read_text())["payload"]
+        saved=json.loads((self.root/"mixed.json").read_text())["payload"]
+        self.assertEqual(state["signature"]["loss_execution"],mixed["loss_execution"])
+        self.assertEqual(saved["factors"],state["selection"]["weights"])
+        self.assertEqual(saved["step"],state["selection"]["best"]["step"])
+        dense_saved=json.loads((self.root/"dense.json").read_text())["payload"]
+        self.assertEqual(saved["base_content_sha256"],dense_saved["base_content_sha256"])
+        self.assertEqual(saved["base_content_sha256"],evidence["base_content_sha256"])
+        self.assertEqual(original,self.base.read_bytes())
+        inp=self.root/"input.json"; inp.write_text(json.dumps({"tokens":[[0,5,15,3,17,1,42]]}))
+        pred=("predict",self.src,"--entry","QwenText.forward","--model",self.base,"--inputs",inp)
+        got=cli(*pred,"--adapter",self.root/"mixed.json")["result"]
+        compare(got,cli(*pred,"--adapter",self.root/"dense.json")["result"])
+        self.assertNotEqual(got,cli(*pred)["result"])
+        merged=self.root/"merged.json"
+        cli("merge",self.src,"--model",self.base,"--adapter",self.root/"mixed.json","--verify-inputs",inp,"--out",merged)
+        self.assertEqual(got,cli("predict",self.src,"--entry","QwenText.forward","--model",merged,"--inputs",inp)["result"])
+        self.assertEqual(original,self.base.read_bytes())
+        bad=self.root/"bad.json"
+        args=("build",self.src,"--recipe","adapt","--adapter-out",bad)
+        self.reject(*args,"--resume",self.root/"first.ck",code="E-CHECKPOINT")
+        self.policy.write_text(json.dumps(dict(self.settings,vocab_tile=8)))
+        self.reject(*args,"--mixed-storage",self.policy,"--resume",self.root/"first.ck",code="E-CHECKPOINT")
+        self.assertFalse(bad.exists())
+        self.reject("score-adapter",self.src,"--recipe","adapt","--model",self.base,
+                    "--adapter",self.root/"mixed.json","--checkpoint",self.root/"mixed.ck",code="E-HOLDOUT-GATE")
+        print(json.dumps(dict(metrics=mixed["metrics"],mixed_storage=evidence,selection=mixed["selection"],
+                              exact_resume=True,merged_reload_exact=True)))
+
+    def test_actual_bind_never_widens_retained_source_and_hash_is_bounded(self):
+        from unittest.mock import patch
+        from axl.cli import command,options
+        from axl.weight_store import PackedTensor,bound_base_key
+        self.prepare()
+        t=load_torch()
+        calls=[]
+        original=PackedTensor.eager
+        def observed(leaf,torch,dtype):
+            calls.append((leaf["dtype"],dtype))
+            return original(leaf,torch,dtype)
+        with patch.object(PackedTensor,"eager",observed):
+            result=command(options(["build",str(self.src),"--recipe","adapt","--mixed-storage",str(self.policy),
+                                  "--adapter-out",str(self.root/"one.json"),"--max-steps","1"]))
+        self.assertTrue(result["mixed_storage"]["frozen_unchanged"])
+        self.assertEqual(sum(src=="BF16" and dst==t.bfloat16 for src,dst in calls),201)
+        self.assertFalse(any(src=="BF16" and dst!=t.bfloat16 for src,dst in calls))
+        self.assertEqual(len(calls),426)
+        # Multiple >1 MiB chunks and noncontiguous layout still hash exactly
+        # like the ordinary full logical FP32 base.
+        w=t.arange(513*1024,dtype=t.float32).reshape(513,1024).bfloat16().T
+        model={"roots":{"p":"M.params"},"parameters":{}}
+        self.assertEqual(bound_base_key(model,{"p":{"w":w}},t,logical_dtype=t.float32),
+                         bound_base_key(model,{"p":{"w":w.float()}},t))
+        from axl.mixed_storage import MixedRecipeLoss
+        from axl.runtime import execution_precision
+        from axl.ir import Fault
+        from axl.weight_store import read_store
+        reader=Reader(self.src.read_text(),self.src); program=reader.compile()
+        with execution_precision("f32"):
+            bridge=MixedRecipeLoss(self.policy,program,program["adaptation_loss"],reader.adapters["attention_delta"])
+            weights,_=bridge.load(read_store(self.base),t)
+            bridge.check_frozen(weights,t)
+            old=weights["p"].pop("embed")
+            with self.assertRaises(Fault):
+                bridge.check_frozen(weights,t)
+            weights["p"]["embed"]=old
+            old.add_(1)
+            with self.assertRaisesRegex(Fault,"Frozen base changed"):
+                bridge.check_frozen(weights,t)
+
+    def test_mixed_preflight_fails_closed(self):
+        self.prepare()
+        bad=self.root/"bad.json"
+        args=("build",self.src,"--recipe","adapt","--adapter-out",bad,"--mixed-storage",self.policy)
+        self.reject("probe",self.src,"--recipe","adapt","--mixed-storage",self.policy,code="E-MIXED-STORAGE-GATE")
+        self.reject(*args,"--factorized-lora",code="E-MIXED-STORAGE-GATE")
+        self.reject(*args,"--target","stdlib-cpu",code="E-MIXED-STORAGE-GATE")
+        self.policy.write_text(json.dumps(dict(self.settings,projection_tile=0)))
+        self.reject(*args,code="E-MIXED-STORAGE-GATE")
+        self.policy.write_text(json.dumps(dict(self.settings,projections=self.settings["projections"]+["p.l0.a"])))
+        self.reject(*args,code="E-MIXED-STORAGE-GATE")
+        self.policy.write_text(json.dumps(self.settings))
+        manifest=self.root/"lora-fixture/dataset.json"
+        manifest.write_text(json.dumps({"format":"axl-shards-1"}))
+        self.reject(*args,code="E-MIXED-STORAGE-GATE")
+        self.assertFalse(bad.exists())
+
+
+if __name__=="__main__":
+    unittest.main()

@@ -42,6 +42,8 @@ def score(opt, reader, program, torch, env):
     state = load(opt.checkpoint,"axl-fit-1")
     sig = state.get("signature")
     identity(isinstance(sig,dict),"Missing training checkpoint signature.")
+    if isinstance(sig.get("loss_execution"),dict) and sig["loss_execution"].get("mode")=="mixed-loss-v1":
+        raise Fault("E-HOLDOUT-GATE","Mixed-storage checkpoint holdout is not qualified yet.")
     base_digest = digest(base)
     lineage = dict(parent_digest=base_digest,parent_step=base["step"],recipe=name,
                    trainable=sorted(recipe.trainable))

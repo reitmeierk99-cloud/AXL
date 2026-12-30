@@ -1,0 +1,77 @@
+{
+  "actual_retained_source_widened": false,
+  "atol": 2e-06,
+  "exact_resume": true,
+  "fixture_policy": {
+    "eval_examples": 1,
+    "gather_rows": 3,
+    "loss_rows": 3,
+    "projection_tile": 5,
+    "vocab_tile": 7
+  },
+  "focused_socket_attempts": 0,
+  "focused_tests_passed": 3,
+  "focused_tests_seconds": 59.446,
+  "gpu_verified": false,
+  "holdout_supported": false,
+  "merged_reload_exact": true,
+  "metrics": [
+    {
+      "epoch": 1,
+      "training_loss": 3.7274477105391655,
+      "validation_loss": 3.7850165367126465
+    },
+    {
+      "epoch": 2,
+      "training_loss": 3.6924870641607987,
+      "validation_loss": 3.77677583694458
+    }
+  ],
+  "mixed_storage": {
+    "base_content_sha256": "4af9f5069fba28b4de048bd005ebf6dadc35e9f459b7c93f7f889200374620d2",
+    "device_fit_verified": false,
+    "eager_fp32_leaves": 225,
+    "frozen_unchanged": true,
+    "resident_bytes": 212512,
+    "retained_bf16_leaves": 201
+  },
+  "observed_packed_leaf_loads": 426,
+  "pretrained_verified": false,
+  "probe_supported": false,
+  "reference_eager_base_bytes": 394112,
+  "rtol": 2e-05,
+  "scope": "actual CPU f32 build, selected adapter and fresh resume; synthetic reduced-width Qwen-shaped 32 blocks, not pretrained",
+  "selected_step": 3,
+  "selection": {
+    "best": {
+      "epoch": 1,
+      "reason": "first",
+      "step": 3,
+      "validation_loss": 3.7850165367126465,
+      "value": 3.7850165367126465
+    },
+    "candidates": [
+      {
+        "epoch": 1,
+        "reason": "first",
+        "step": 3,
+        "validation_loss": 3.7850165367126465,
+        "value": 3.7850165367126465
+      },
+      {
+        "epoch": 2,
+        "reason": "insufficient_improvement",
+        "step": 6,
+        "validation_loss": 3.77677583694458,
+        "value": 3.77677583694458
+      }
+    ],
+    "direction": "min",
+    "early_stopped": true,
+    "metric": "loss",
+    "misses": 1
+  },
+  "training_rows": 5,
+  "updates": 6,
+  "validation_rows": 3
+}

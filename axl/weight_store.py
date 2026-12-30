@@ -189,13 +189,19 @@ def write_store(opt,reader,fn,name,plan,catalog,env,torch,buffer_size):
                 tensor_digest=digest({k:v["sha256"] for k,v in inventory.items()}))
 
 
-def bound_base_key(model,arguments,torch):
+def bound_base_key(model,arguments,torch,*,logical_dtype=None):
     """Bind equivalent legacy JSON and packed bases to the same logical weight content."""
     import ctypes
     from .cli import digest
+    width = torch.empty((),dtype=logical_dtype).element_size() if logical_dtype is not None else None
     def chunks(value):
-        if value.numel()*value.element_size()<=DEFAULT_BUFFER:
-            data = value.detach().contiguous()
+        # A mixed bound base hashes canonical eager FP32 bytes, upcasting
+        # only a bounded chunk instead of constructing a widened model.
+        if value.numel()*(width or value.element_size())<=DEFAULT_BUFFER:
+            data = value.detach()
+            if logical_dtype is not None:
+                data = data.to(logical_dtype)
+            data = data.contiguous()
             yield ctypes.string_at(data.data_ptr(),data.numel()*data.element_size()) if data.numel() else b""
         else:
             axis = next(i for i,n in enumerate(value.shape) if n>1)

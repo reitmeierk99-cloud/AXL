@@ -144,7 +144,7 @@ def initialize(path, typ, raw, torch):
     return torch.empty(typ, dtype=torch.float64, device="cpu").uniform_(-limit, limit, generator=generator).to(dtype=float_dtype(torch),device=execution_device())
 
 
-def bind(fn, inputs, torch=None):
+def bind(fn, inputs, torch=None, *, parameter_dtypes=None):
     dims, leaves, arguments = {}, {}, []
     def read(path, typ, raw, parameter=False):
         if isinstance(typ, Record):
@@ -159,7 +159,7 @@ def bind(fn, inputs, torch=None):
         if integer:
             check_indices(raw.get("data") if isinstance(raw,dict) else raw)
         prebound = parameter and torch is not None and isinstance(raw,torch.Tensor)
-        if prebound and (raw.dtype!=float_dtype(torch) or str(raw.device)!=execution_device()):
+        if prebound and (raw.dtype!=(parameter_dtypes or {}).get(path,float_dtype(torch)) or str(raw.device)!=execution_device()):
             raise Fault("E-DTYPE","Incompatible bound model parameter.")
         shape = tuple(raw.shape) if prebound else input_shape(raw)
         need = typ or ()

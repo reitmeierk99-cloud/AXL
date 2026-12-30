@@ -130,20 +130,20 @@ def split_inputs(raw,fn):
     return inputs
 
 
-def read_split(path, fn, params, torch, fields=None):
+def read_split(path, fn, params, torch, fields=None, *, parameter_dtypes=None):
     from .rows import split_file
     raw = split_file(path,fields)
-    return bind_split(raw,fn,params,torch)
+    return bind_split(raw,fn,params,torch,parameter_dtypes=parameter_dtypes)
 
 
-def bind_split(raw,fn,params,torch):
+def bind_split(raw,fn,params,torch,*,parameter_dtypes=None):
     inputs = split_inputs(raw,fn)
-    args, leaves = bind(fn, params | inputs, torch)
+    args, leaves = bind(fn, params | inputs, torch,parameter_dtypes=parameter_dtypes)
     bound = dict(zip(fn.params, args, strict=True))
     return Split(raw["ids"], bound, leaves, digest(raw))
 
 
-def read_dataset(opt, fn, roots, torch, starting=None):
+def read_dataset(opt, fn, roots, torch, starting=None, *, bound_parameters=None,parameter_dtypes=None):
     supplied = starting if starting is not None else getattr(opt,"initializers",None)
     if getattr(opt,"text_recipe",None) is not None:
         from .corpus import read_corpora
@@ -160,6 +160,8 @@ def read_dataset(opt, fn, roots, torch, starting=None):
         return train_set,valid,digest([params,train_set.fingerprint,valid.fingerprint]),paths
     manifest = read_json(opt.dataset)
     if isinstance(manifest,dict) and manifest.get("format")=="axl-shards-1":
+        if bound_parameters is not None:
+            raise Fault("E-MIXED-STORAGE-GATE","Mixed storage requires ordinary unsharded splits.")
         from .shards import open_dataset
         return open_dataset(opt,manifest,fn,supplied,torch)
     if supplied is not None and isinstance(manifest,dict):
@@ -177,8 +179,9 @@ def read_dataset(opt, fn, roots, torch, starting=None):
             raise Fault("E-DATASET", f"Supply a local {name} split path.", "bind")
         paths.append((opt.dataset.parent / file).resolve())
     fields = getattr(getattr(opt,"controls",None),"fields",None)
-    train_set = read_split(paths[0],fn,manifest["parameters"],torch,fields)
-    validation = read_split(paths[1],fn,{n:train_set.args[n] for n in roots},torch,fields)
+    train_set = read_split(paths[0],fn,manifest["parameters"] if bound_parameters is None else bound_parameters,
+                           torch,fields,parameter_dtypes=parameter_dtypes)
+    validation = read_split(paths[1],fn,{n:train_set.args[n] for n in roots},torch,fields,parameter_dtypes=parameter_dtypes)
     if "test" in manifest:
         if not isinstance(manifest["test"],str) or not manifest["test"].strip():
             raise Fault("E-SPLIT","Use a local path for the final test split.")
@@ -273,6 +276,8 @@ def _fit(opt, reader, program, torch, env, store):
     adapter = getattr(opt,"adapter",None)
     projection_plans = getattr(opt,"projection_plans",None)
     loss_plan = getattr(opt,"loss_plan",None)
+    mixed_policy = getattr(opt,"mixed_policy",None)
+    mixed_key = None
     if loss_plan and (not adapter or not projection_plans or store):
         raise Fault("E-LOSS-GATE","Bounded loss requires ordinary factorized adapter training.")
     if projection_plans:
@@ -293,10 +298,23 @@ def _fit(opt, reader, program, torch, env, store):
         initial = parent["parameters"] if parent else (read_json(opt.dataset) if opt.dataset else opt.initializers)
         data,valid,dataset_id,paths = bind_store(store,fn,initial,torch)
     else:
-        data, valid, dataset_id, paths = read_dataset(opt, fn, roots, torch,parent["parameters"] if parent else None)
+        if mixed_policy is not None:
+            manifest=read_json(opt.dataset)
+            if not isinstance(manifest,dict) or manifest.get("format")!="axl-dataset-1":
+                raise Fault("E-MIXED-STORAGE-GATE","Mixed storage requires ordinary unsharded splits.")
+        bound,dtypes=loss_plan.load(parent,torch) if mixed_policy is not None else (None,None)
+        data, valid, dataset_id, paths = read_dataset(opt, fn, roots, torch,parent["parameters"] if parent else None,
+                                                       bound_parameters=bound,parameter_dtypes=dtypes)
+        if mixed_policy is not None:
+            from .weight_store import bound_base_key
+            loss_plan.check_frozen(data.args,torch)
+            mixed_key=bound_base_key(parent,data.args,torch,logical_dtype=torch.float32)
+            loss_plan.evidence["base_content_sha256"]=mixed_key
     protected = {opt.source.resolve(), *paths, *reader.dependencies,*reader.assets}
     if parent_path:
         protected.add(parent_path.resolve())
+    if mixed_policy is not None:
+        protected.add(mixed_policy.resolve())
     if opt.dataset is not None:
         protected.add(opt.dataset.resolve())
     for path in (opt.checkpoint, opt.model_out):
@@ -350,6 +368,8 @@ def _fit(opt, reader, program, torch, env, store):
         if sharded:
             raise Fault("E-LOSS-GATE","Bounded loss does not support sharded splits.")
         signature["loss_execution"] = loss_plan.signature
+    if mixed_key is not None:
+        signature["mixed_base_content_sha256"]=mixed_key
     if projection_plans:
         if sharded:
             raise Fault("E-FACTOR-GATE","Factorized LoRA does not support sharded splits.")
@@ -394,6 +414,8 @@ def _fit(opt, reader, program, torch, env, store):
     stop = schedule.total if opt.max_steps is None else min(schedule.total,step+opt.max_steps)
     batch_stop = opt.epochs*batches if max_batches is None else min(seen+max_batches,opt.epochs*batches)
     def checkpoint(path=None):
+        if mixed_policy is not None:
+            loss_plan.check_frozen(data.args,torch)
         save(path or opt.checkpoint,"axl-fit-1",dict(signature=signature,step=step,next=cursor(seen),microbatches=seen,
              parameters={n:encode_tensor(v) for n,v in params.items()},
              velocity={n:encode_tensor(v) for n,v in velocity.items()},
@@ -505,6 +527,11 @@ def _fit(opt, reader, program, torch, env, store):
             checkpoint()
     if opt.checkpoint and seen==initial_seen:
         checkpoint()
+    if mixed_key is not None:
+        loss_plan.check_frozen(data.args,torch)
+        if bound_base_key(parent,data.args,torch,logical_dtype=torch.float32)!=mixed_key:
+            raise Fault("E-MIXED-STORAGE-GATE","Frozen base content changed during mixed training.")
+        loss_plan.evidence["frozen_unchanged"]=True
     model_step = step if not choice else (choice.best["step"] if choice.best else None)
     if choice and choice.best and opt.model_out:
         with torch.no_grad():
@@ -513,7 +540,7 @@ def _fit(opt, reader, program, torch, env, store):
         from .weight_store import bound_base_key
         extra = {}
         if parent_path.suffix.lower()==".axlw":
-            extra["base_content_sha256"] = bound_base_key(parent,data.args,torch)
+            extra["base_content_sha256"] = mixed_key if mixed_key is not None else bound_base_key(parent,data.args,torch)
         save(opt.model_out,"axl-adapter-1",dict(**extra,base_digest=lineage["parent_digest"],name=opt.adapter_name,
              contract=adapter.contract(),environment=env,step=model_step,
              factors={n:encode_tensor(v) for n,v in params.items()}))
