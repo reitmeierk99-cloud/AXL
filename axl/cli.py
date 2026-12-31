@@ -229,6 +229,15 @@ def options(argv):
     score.add_argument("--mixed-storage",type=Path,help="Exact frozen BF16 policy from the completed mixed-storage training checkpoint")
     score.add_argument("--bounded-loss-rows",type=int,help="Bound final vocabulary projection rows; default is dense")
     score.add_argument("--bounded-eval-examples",type=int,help="Bound final examples per call; requires bounded vocabulary loss")
+    portable_adapter = actions.add_parser("export-adapter",help="export validation-selected mixed LoRA factors in external linear layout")
+    portable_adapter.add_argument("source",type=Path)
+    portable_adapter.add_argument("--recipe")
+    portable_adapter.add_argument("--model",type=Path,required=True)
+    portable_adapter.add_argument("--checkpoint",type=Path,required=True)
+    portable_adapter.add_argument("--adapter",type=Path,required=True)
+    portable_adapter.add_argument("--mixed-storage",type=Path,required=True)
+    portable_adapter.add_argument("--out",type=Path,required=True)
+    portable_adapter.set_defaults(bounded_loss_rows=None,bounded_eval_examples=None)
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
     plan.add_argument("source",type=Path)
     plan.add_argument("--recipe")
@@ -377,7 +386,10 @@ def command(opt):
                                       "opt_in":["--bounded-loss-rows","--bounded-eval-examples"],
                                       "scope":"checkpoint-selected packed-base from_model adapter, ordinary independent test split, tied-head masked CE",
                                       "device_fit_verified":False},
-                    mixed_storage={"command":"build","commands":["build","probe","score-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
+                    selected_adapter_export={"command":"export-adapter","backend":"torch-cpu","precision":"f32",
+                        "format":"axl-selected-lora-safetensors-1","scope":"completed mixed checkpoint-selected LoRA, exact packed base and transposed linear weight mappings",
+                        "external_runtime_verified":False,"device_fit_verified":False},
+                    mixed_storage={"command":"build","commands":["build","probe","score-adapter","export-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
                                    "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss, epoch evaluation, one-update probe and checkpoint-selected test scoring",
                                    "probe_supported":True,"holdout_supported":True,"device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
@@ -501,6 +513,10 @@ def compiled_command(opt,reader,program,revision=None):
         from .recipe import inheritance_report
         report.update(inheritance_report(reader, report["recipe"]))
         return report
+    if opt.action=="export-adapter":
+        from .adapter_export import export_selected
+        torch,env = environment()
+        return export_selected(opt,reader,program,torch,env)
     if opt.action=="score-adapter":
         from .selected_holdout import score
         torch,env = environment()

@@ -457,6 +457,166 @@ class MixedRecipeTests(unittest.TestCase):
             json_partial_bytes=(self.root/"json-partial.ck").stat().st_size,
             json_final_bytes=(self.root/"json-full.ck").stat().st_size)))
 
+    def test_selected_adapter_safetensors_export_preserves_factors_and_logits(self):
+        from axl.cli import digest
+        from axl.dataset import load,save,encode_tensor
+        from axl.runtime import tensor,execution_precision
+        from axl.weight_store import read_store
+        import hashlib
+        self.prepare()
+        folder=self.root/"lora-fixture"
+        manifest=folder/"dataset.json"
+        # The reserved file deliberately does not exist. Export must not score
+        # or examine heldout values to decide what factors to publish.
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()),test="unopened-test.json")))
+        trained=self.build("selected")
+        adapter,checkpoint=self.root/"selected.json",self.root/"selected.ck"
+        original={p:p.read_bytes() for p in (self.base,adapter,checkpoint,manifest,self.policy)}
+        selected,state=load(adapter,"axl-adapter-1"),load(checkpoint,"axl-fit-1")
+        self.assertEqual((trained["step"],trained["model_step"]),(6,3))
+        self.assertNotEqual(state["parameters"],state["selection"]["weights"])
+        out=self.root/"external"
+        request=("export-adapter",self.src,"--recipe","adapt","--model",self.base,
+                 "--checkpoint",checkpoint,"--adapter",adapter,"--mixed-storage",self.policy)
+        report=cli(*request,"--out",out)
+        self.assertEqual(report["selected_step"],3)
+        self.assertEqual(report["training_step"],6)
+        self.assertEqual(report["selected_factors_digest"],digest(state["selection"]["weights"]))
+        self.assertEqual(report["base_content_sha256"],selected["base_content_sha256"])
+        weights=out/"adapter.safetensors"
+        contract=json.loads((out/"adapter-manifest.json").read_text())
+        self.assertEqual(contract["format"],"axl-selected-lora-safetensors-1")
+        self.assertEqual(contract["rank"],4)
+        self.assertEqual(contract["alpha"],8)
+        self.assertEqual(contract["scale"],2)
+        self.assertEqual(contract["selected_factors_digest"],report["selected_factors_digest"])
+        self.assertEqual(contract["sha256"],hashlib.sha256(weights.read_bytes()).hexdigest())
+        names={"p.l0.qkv":"model.language_model.layers.0.linear_attn.in_proj_qkv",
+               "p.l3.q":"model.language_model.layers.3.self_attn.q_proj",
+               "p.l3.v":"model.language_model.layers.3.self_attn.v_proj",
+               "p.l31.q":"model.language_model.layers.31.self_attn.q_proj",
+               "p.l31.v":"model.language_model.layers.31.self_attn.v_proj"}
+        catalog=Catalog(weights,False)
+        self.assertEqual(set(catalog.entries),{n+".lora_"+f+".weight" for n in names.values() for f in ("A","B")})
+        t=load_torch()
+        try:
+            from safetensors import safe_open,__version__ as reference_version
+        except ImportError:
+            safe_open=None
+            reference_version=None
+        if safe_open is not None:
+            with safe_open(str(weights),framework="pt",device="cpu") as f:
+                external={k:f.get_tensor(k) for k in f.keys()}
+            self.assertEqual(set(external),set(catalog.entries))
+        else:
+            external={k:catalog.load(k,t)[0] for k in catalog.entries}
+        recovered={}
+        peak=0.0
+        packed=read_store(self.base)
+        for path,external_name in names.items():
+            self.assertEqual(contract["targets"][path]["base_weight"],external_name+".weight")
+            self.assertEqual(contract["targets"][path]["transform"],"transpose")
+            a,b=(external[external_name+".lora_"+f+".weight"] for f in ("A","B"))
+            self.assertEqual(a.dtype,t.float32); self.assertEqual(b.dtype,t.float32)
+            with execution_precision("f32"):
+                old_a,old_b=(tensor(selected["factors"][path+"."+f],t) for f in ("A","B"))
+                self.assertTrue(t.equal(a,old_a.T))
+                self.assertTrue(t.equal(b,old_b.T))
+                for f,v in (("A",a),("B",b)):
+                    recovered[path+"."+f]=encode_tensor(v.T.contiguous())
+                node=packed["parameters"]
+                for k in path.split("."): node=node[k]
+                w=tensor(node,t)
+            x=t.arange(3*w.shape[0],dtype=t.float32).reshape(3,-1)/10
+            native=x @ (w+2*(old_a@old_b))
+            peer=t.nn.functional.linear(x,w.T+2*(b@a))
+            t.testing.assert_close(peer,native,atol=2e-6,rtol=2e-5)
+            peak=max(peak,(peer-native).abs().max().item())
+        self.assertEqual(digest(recovered),digest(state["selection"]["weights"]))
+        reloaded=self.root/"roundtrip.json"
+        save(reloaded,"axl-adapter-1",dict(selected,factors=recovered))
+        inp=self.root/"input.json"; inp.write_text(json.dumps({"tokens":[[0,5,15,3,17,1,42]]}))
+        pred=("predict",self.src,"--entry","QwenText.forward","--model",self.base,"--inputs",inp)
+        baseline=cli(*pred)["result"]
+        original_logits=cli(*pred,"--adapter",adapter)["result"]
+        self.assertNotEqual(baseline,original_logits)
+        self.assertEqual(cli(*pred,"--adapter",reloaded)["result"],original_logits)
+        self.assertEqual(original,{p:p.read_bytes() for p in original})
+        self.assertFalse((folder/"unopened-test.json").exists())
+        # Observe actual binding in the public command, not an inferred count.
+        from unittest.mock import patch
+        from axl.cli import command,options
+        from axl.weight_store import PackedTensor
+        real=PackedTensor.eager
+        calls=[]
+        def observed(leaf,t,dtype):
+            calls.append((leaf["dtype"],dtype))
+            return real(leaf,t,dtype)
+        repeated=self.root/"external-repeat"
+        with patch.object(PackedTensor,"eager",observed):
+            repeat_report=command(options(list(map(str,(*request,"--out",repeated)))))
+        self.assertEqual(len(calls),426)
+        self.assertEqual(sum(src=="BF16" and dst==t.bfloat16 for src,dst in calls),201)
+        self.assertFalse(any(src=="BF16" and dst!=t.bfloat16 for src,dst in calls))
+        self.assertEqual(dict(report,out=str(repeated)),repeat_report)
+        self.assertEqual(weights.read_bytes(),(repeated/"adapter.safetensors").read_bytes())
+        self.assertEqual((out/"adapter-manifest.json").read_bytes(),(repeated/"adapter-manifest.json").read_bytes())
+        before={p:p.read_bytes() for p in out.iterdir()}
+        self.reject(*request,"--out",out,code="E-ARTIFACT")
+        self.assertEqual(before,{p:p.read_bytes() for p in out.iterdir()})
+        bad=self.root/"stale.json"
+        save(bad,"axl-adapter-1",dict(selected,factors=state["parameters"]))
+        badout=self.root/"rejected"
+        self.reject("export-adapter",self.src,"--recipe","adapt","--model",self.base,
+                    "--checkpoint",checkpoint,"--adapter",bad,"--mixed-storage",self.policy,
+                    "--out",badout,code="E-HOLDOUT-IDENTITY")
+        self.assertFalse(badout.exists())
+        self.policy.write_text(json.dumps(dict(self.settings,vocab_tile=8)))
+        self.reject(*request,"--out",badout,code="E-HOLDOUT-IDENTITY")
+        self.assertFalse(badout.exists())
+        self.policy.write_bytes(original[self.policy])
+        self.assertEqual(original,{p:p.read_bytes() for p in original})
+        print(json.dumps(dict(report=report,reference_reader=reference_version,
+            roundtrip_factors_exact=True,roundtrip_logits_exact=True,
+            projection_max_abs_error=peak,heldout_unopened=True,base_unchanged=True,
+            stale_rejected=True,policy_mismatch_rejected=True,existing_output_unchanged=True,
+            actual_materialized_leaves=len(calls),retained_never_widened=True,repeat_bytes_exact=True,
+            safetensors_bytes=weights.stat().st_size)))
+
+    def test_selected_export_rejects_nontransposed_external_mapping(self):
+        # Imported source layout can be valid for the AXL graph but unsuitable
+        # for this external linear convention. Train a real identity-mapped
+        # projection, then prove export refuses it without creating an artifact.
+        self.prepare()
+        self.src.write_text(self.src.read_text().replace(
+            'map p.l*.q = "model.language_model.layers.*.self_attn.q_proj.weight" transpose',
+            'map p.l*.q = "model.language_model.layers.*.self_attn.q_proj.weight"'))
+        reader=Reader(self.src.read_text(),self.src)
+        catalog=Catalog(self.root/"model.safetensors.index.json",True)
+        t=load_torch()
+        rows={}
+        for key,(_,_,desc) in catalog.entries.items():
+            if key.endswith(".self_attn.q_proj.weight"):
+                w,_=catalog.load(key,t); w=w.T.contiguous()
+                rows[key]=(list(w.shape),desc["dtype"],ctypes.string_at(w.data_ptr(),w.numel()*w.element_size()))
+            else:
+                rows[key]=(desc["shape"],desc["dtype"],catalog.raw(key))
+        shard=self.root/"identity-layout.safetensors"
+        write_shard(shard,rows)
+        (self.root/"model.safetensors.index.json").write_text(json.dumps(
+            {"weight_map":{k:shard.name for k in rows}},sort_keys=True))
+        cli("import-weights",self.src,"--out",self.base)
+        original=self.base.read_bytes()
+        trained=self.build("identity-layout")
+        self.assertEqual((trained["step"],trained["model_step"]),(6,3))
+        self.assertTrue(trained["mixed_storage"]["frozen_unchanged"])
+        out=self.root/"reject-layout"
+        self.reject("export-adapter",self.src,"--recipe","adapt","--model",self.base,
+                    "--checkpoint",self.root/"identity-layout.ck","--adapter",self.root/"identity-layout.json",
+                    "--mixed-storage",self.policy,"--out",out,code="E-ADAPTER-EXPORT")
+        self.assertFalse(out.exists())
+        self.assertEqual(original,self.base.read_bytes())
+
     def test_mixed_preflight_fails_closed(self):
         self.prepare()
         bad=self.root/"bad.json"

@@ -1,4 +1,6 @@
 """Read-only final test scoring of a packed-base, validation-selected LoRA."""
+from types import SimpleNamespace
+
 from .bounded_loss import BoundedLossPlan
 from .cli import digest
 from .dataset import bind_model_payload, bind_split, load, read_json, split_inputs, validate_saved
@@ -14,7 +16,7 @@ def identity(condition, message):
         raise Fault("E-HOLDOUT-IDENTITY", message, "bind")
 
 
-def score(opt, reader, program, torch, env):
+def verify_selection(opt, reader, program, torch, env, *, require_test=True):
     """The caller supplies the trusted completed training checkpoint separately.
 
     Checksum validation and agreement with selection state are not a signature
@@ -76,14 +78,18 @@ def score(opt, reader, program, torch, env):
 
     path = opt.source.parent/recipe.dataset
     manifest = read_json(path)
-    if (not isinstance(manifest,dict) or set(manifest)!={"format","train","validation","test"}
+    required={"format","train","validation"}
+    if require_test:
+        required.add("test")
+    if (not isinstance(manifest,dict) or not required<=set(manifest)<=required|{"test"}
             or manifest["format"]!="axl-dataset-1"
             or any(not isinstance(manifest[k],str) or not manifest[k].strip()
-                   for k in ("train","validation","test"))):
-        raise Fault("E-SPLIT","Declare separate ordinary training, validation and test files.")
-    paths = [(path.parent/manifest[key]).resolve() for key in ("train","validation","test")]
-    if len(set(paths))!=3:
-        raise Fault("E-SPLIT","Reserve a separate final test file.")
+                   for k in manifest.keys()-{"format"})):
+        raise Fault("E-SPLIT","Declare separate ordinary training and validation files"
+                    + (" and a test file." if require_test else "."))
+    paths = [(path.parent/manifest[key]).resolve() for key in ("train","validation","test") if key in manifest]
+    if len(set(paths))!=len(paths):
+        raise Fault("E-SPLIT","Reserve separate split files.")
     train,valid = (split_file(p,recipe.fields) for p in paths[:2])
     for raw in (train,valid):
         split_inputs(raw,fn)
@@ -125,6 +131,22 @@ def score(opt, reader, program, torch, env):
                  and sig.get("mixed_base_content_sha256")==actual_base,
                  "Actual mixed packed-base content differs.")
         plan.evidence["base_content_sha256"]=actual_base
+    else:
+        roots=dtypes=actual_base=None
+    return SimpleNamespace(name=name,recipe=recipe,fn=fn,adapter=adapter,plan=plan,
+        base=base,saved=saved,state=state,choice=choice,train=train,valid=valid,
+        paths=paths,td=td,vd=vd,base_digest=base_digest,step=step,factors=factors,
+        roots=roots,dtypes=dtypes,actual_base=actual_base)
+
+
+def score(opt, reader, program, torch, env):
+    selected=verify_selection(opt,reader,program,torch,env)
+    name,recipe,fn,adapter,plan=(selected.name,selected.recipe,selected.fn,selected.adapter,selected.plan)
+    base,saved,state,choice=(selected.base,selected.saved,selected.state,selected.choice)
+    train,valid,paths,td,vd=(selected.train,selected.valid,selected.paths,selected.td,selected.vd)
+    base_digest,step,factors=(selected.base_digest,selected.step,selected.factors)
+    roots,dtypes,actual_base=(selected.roots,selected.dtypes,selected.actual_base)
+    mixed_policy=getattr(opt,"mixed_storage",None)
     held=split_file(paths[2],recipe.fields)
     if set(held["ids"]) & (set(train["ids"]) | set(valid["ids"])):
         raise Fault("E-SPLIT","Training, validation and final test IDs must be disjoint.")

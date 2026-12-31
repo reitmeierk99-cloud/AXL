@@ -35,6 +35,22 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-31 — 0.45 candidate: export checkpoint-selected LoRA factors to Safetensors
+
+**Change.** Export only the completed mixed CPU f32 validation-selected adapter in explicit external linear weight layout. No expression syntax change.
+
+**Syntax.** `axl export-adapter SOURCE --recipe NAME --model BASE.axlw --checkpoint RUN.axlc --adapter ADAPTER.json --mixed-storage POLICY.json --out NEW_DIRECTORY`. JSON or binary checkpoint, exact mixed policy, newly created output directory.
+
+**Semantics.** Share the existing reconstructed selection and actual packed-base identity checks with final holdout scoring, without reading heldout data. Match the base's declared import mapping and inventory, require untied transpose mappings, store F32 A.T and B.T per source module, with rank/alpha/scale and source/base/selection/factor hashes in the sidecar. Reload exact file bytes before staging publication. No dense delta, base merge or automatic third-party runtime config.
+
+**Pitfall.** The Safetensors file is not a standalone model or plug-and-play PEFT adapter: it needs the original compatible base and explicit scale and module bindings. Base-bound memory is still required. A trusted completed checkpoint is required; matching checksums are not signatures.
+
+**Files.** `axl/adapter_export.py`, `axl/selected_holdout.py`, `axl/cli.py`, `tests/test_mixed_recipe.py`, reference, generated capabilities, design and evidence.
+
+**Verified:** Python 3.12.14 / Torch 2.7.1+cpu, actual reduced-width synthetic 32-block mixed recipe selected step 3 of 6, 10 factors, 6,400 B factor payload / 7,632 B Safetensors file. Independent Safetensors 0.5.3 reader loaded all ten tensors. Exact reconstructed checkpoint-selected factor digest and full attached model logits; independent external linear projection max absolute error 0 across five mappings. Observed 426 base materializations including 201 BF16 retained without widening; repeat output byte-identical. Later-step relabeled adapter, changed policy and existing output fail; valid identity-mapped training also fails export without changing input. A missing reserved test file is never read. Red missing command; 2 focused tests pass in 91.872 s; full suite 411 run, 407 passed, 4 optional skipped, 1890.391 s, zero audited Python socket attempts. [Receipt](examples/qwen35-text/evidence/selected-adapter-safetensors-receipt.json).
+
+**UNVERIFIED:** external model runtime or automatic PEFT loading, actual pretrained Qwen, full-scale memory/throughput peaks, physical GPU training, independent generalization and GGUF.
+
 ### 2026-12-31 — 0.45 candidate: qualify mixed binary checkpoint continuity
 
 **Change.** Verify the existing binary checkpoint route for mixed-storage adapter training, probe and selected holdout. No runtime, file format or expression syntax change.
