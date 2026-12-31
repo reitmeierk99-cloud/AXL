@@ -121,6 +121,128 @@ class MixedRecipeTests(unittest.TestCase):
         print(json.dumps(dict(metrics=mixed["metrics"],mixed_storage=evidence,selection=mixed["selection"],
                               exact_resume=True,merged_reload_exact=True)))
 
+    def test_mixed_checkpoint_selected_holdout_is_bound_and_read_only(self):
+        from unittest.mock import patch
+        from axl.cli import command, digest, options
+        from axl.dataset import load, save
+        from axl.ir import Fault
+        from axl.weight_store import PackedTensor
+        import axl.selected_holdout as scorer
+        self.prepare()
+        folder=self.root/"lora-fixture"
+        manifest=folder/"dataset.json"
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()),test="test.json")))
+        held=folder/"test.json"
+        raw=dict(ids=["held-0","held-1","held-2"],inputs=dict(
+            tokens=[[5,14,16,32,8,6],[6,9,1,10,2,3],[36,37,38,39,40,41]],
+            targets=[[-99]*6,[-99]*6,[37,38,-99,40,41,42]],
+            mask=[[0]*6,[0]*6,[1,1,0,1,1,1]]))
+        held.write_text(json.dumps(raw))
+        original=self.base.read_bytes()
+        training=self.build("selected")
+        adapter,checkpoint=self.root/"selected.json",self.root/"selected.ck"
+        selected,state=load(adapter,"axl-adapter-1"),load(checkpoint,"axl-fit-1")
+        self.assertEqual((training["step"],training["model_step"]),(6,3))
+        self.assertEqual(selected["factors"],state["selection"]["weights"])
+        self.assertNotEqual(selected["factors"],state["parameters"])
+        request=("score-adapter",self.src,"--recipe","adapt","--model",self.base,
+                 "--checkpoint",checkpoint,"--adapter",adapter)
+        flags=("--mixed-storage",self.policy)
+        report=cli(*request,*flags)
+        self.assertEqual(report["loss_execution"],state["signature"]["loss_execution"])
+        self.assertEqual(report["selected_step"],3)
+        self.assertEqual(report["training_step"],6)
+        self.assertEqual(report["selected_factors_digest"],digest(state["selection"]["weights"]))
+        self.assertEqual(report["adapter_digest"],digest(selected))
+        self.assertEqual(report["checkpoint_digest"],digest(state))
+        self.assertEqual(report["validation_digest"],training["validation_digest"])
+        self.assertEqual(report["data_digest"],digest(raw))
+        self.assertEqual(report["active_tokens"],5)
+        self.assertEqual(report["rows"],3)
+        self.assertEqual(report["mixed_storage"]["resident_bytes"],212512)
+        self.assertEqual(report["mixed_storage"]["retained_bf16_leaves"],201)
+        self.assertTrue(report["mixed_storage"]["frozen_unchanged"])
+        self.assertEqual(report["eval_batches"]["holdout"]["calls"],3)
+        self.assertEqual(report["loss_tiles"]["holdout"]["tied_loss"]["forward_projected_rows"],18)
+        # Independent dense reference on exactly the selected factors and same packed bytes.
+        from axl.dataset import bind_model_payload,split_inputs
+        from axl.runtime import execute,execution_precision,execution_placement,tensor
+        from axl.weight_store import read_store
+        from axl.cli import environment
+        reader=Reader(self.src.read_text(),self.src); program=reader.compile()
+        t=load_torch()
+        fn=program[reader.recipes["adapt"].loss]
+        with execution_precision("f32"),execution_placement("cpu"),t.no_grad():
+            _,env=environment()
+            args,_,_=bind_model_payload(read_store(self.base),split_inputs(raw,fn),reader,fn,t,env)
+            ref=execute(program,fn,reader.adapters["attention_delta"].apply(fn,args,
+                {k:tensor(v,t) for k,v in selected["factors"].items()}),t,reader).item()
+        t.testing.assert_close(t.tensor(ref),t.tensor(report["loss"]),atol=2e-6,rtol=2e-5)
+        calls=[]; eager=PackedTensor.eager
+        def observed(leaf,t,dtype):
+            calls.append((leaf["dtype"],dtype))
+            return eager(leaf,t,dtype)
+        with patch.object(PackedTensor,"eager",observed):
+            direct=command(options(list(map(str,(*request,*flags)))))
+        self.assertEqual(direct,report)
+        self.assertEqual(len(calls),426)
+        self.assertEqual(sum(src=="BF16" and dst==t.bfloat16 for src,dst in calls),201)
+        self.assertFalse(any(src=="BF16" and dst!=t.bfloat16 for src,dst in calls))
+        # A compatible artifact relabeled step three still cannot replace selection.
+        stale=self.root/"stale.json"
+        save(stale,"axl-adapter-1",dict(selected,factors=state["parameters"]))
+        paths=[]; read=scorer.split_file
+        def observed_split(path,*args):
+            paths.append(path)
+            return read(path,*args)
+        with patch.object(scorer,"split_file",observed_split):
+            with self.assertRaises(Fault):
+                command(options(list(map(str,(*request[:-1],stale,*flags)))))
+        self.assertNotIn(held.resolve(),paths)
+        wrong=self.root/"wrong-base.json"
+        save(wrong,"axl-adapter-1",dict(selected,base_content_sha256="0"*64))
+        paths.clear()
+        with patch.object(scorer,"split_file",observed_split):
+            with self.assertRaisesRegex(Fault,"Actual mixed packed-base content differs"):
+                command(options(list(map(str,(*request[:-1],wrong,*flags)))))
+        self.assertNotIn(held.resolve(),paths)
+        self.reject(*request[:-1],stale,*flags,code="E-HOLDOUT-IDENTITY")
+        self.reject(*request,code="E-HOLDOUT-GATE")
+        self.reject(*request,*flags,"--bounded-loss-rows",3,code="E-HOLDOUT-GATE")
+        self.policy.write_text(json.dumps(dict(self.settings,vocab_tile=8)))
+        self.reject(*request,*flags,code="E-HOLDOUT-IDENTITY")
+        self.policy.write_text(json.dumps(self.settings))
+        self.build("paused","--max-steps",3)
+        self.reject("score-adapter",self.src,"--recipe","adapt","--model",self.base,
+                    "--checkpoint",self.root/"paused.ck","--adapter",self.root/"paused.json",
+                    *flags,code="E-HOLDOUT-IDENTITY")
+        # Test labels change loss, not training or validation selection.
+        raw["inputs"]["targets"][2][0:2]=[2,3]
+        held.write_text(json.dumps(raw))
+        self.build("repeat")
+        self.assertEqual(adapter.read_bytes(),(self.root/"repeat.json").read_bytes())
+        self.assertEqual(checkpoint.read_bytes(),(self.root/"repeat.ck").read_bytes())
+        changed=cli(*request,*flags)
+        self.assertNotEqual(changed["loss"],report["loss"])
+        self.assertNotEqual(changed["data_digest"],report["data_digest"])
+        self.assertEqual(changed["adapter_digest"],report["adapter_digest"])
+        train=folder/"train.json"; old=train.read_text()
+        edited=json.loads(old); edited["inputs"]["targets"][0][0]=8
+        train.write_text(json.dumps(edited))
+        self.reject(*request,*flags,code="E-HOLDOUT-IDENTITY")
+        train.write_text(old)
+        raw["ids"][0]="train-0"; held.write_text(json.dumps(raw))
+        self.reject(*request,*flags,code="E-SPLIT")
+        raw["ids"][0]="held-0"; raw["inputs"]["mask"]=[[0]*6]*3
+        held.write_text(json.dumps(raw))
+        self.reject(*request,*flags,code="E-EMPTY")
+        self.assertEqual(original,self.base.read_bytes())
+        self.assertEqual(selected,load(adapter,"axl-adapter-1"))
+        self.assertEqual(state,load(checkpoint,"axl-fit-1"))
+        print(json.dumps(dict(mixed=report,dense_reference_loss=ref,changed_test=changed,
+                              actual_materialized_leaves=len(calls),retained_never_widened=True,
+                              identical_training=True,stale_rejected_before_test_read=True)))
+
     def test_actual_bind_never_widens_retained_source_and_hash_is_bounded(self):
         from unittest.mock import patch
         from axl.cli import command,options

@@ -489,7 +489,7 @@ class DispatchSites:
 class MixedRecipeLoss:
     """Opt-in bridge to the existing dataset trainer's bounded loss interface.
 
-    Only ordinary packed-base build; no duplicated model or probe snapshots.
+    Ordinary packed-base build and selected holdout; no probe snapshots.
     """
     def __init__(self,path,program,loss,adapter):
         import json

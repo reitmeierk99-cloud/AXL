@@ -1,7 +1,7 @@
 """Read-only final test scoring of a packed-base, validation-selected LoRA."""
 from .bounded_loss import BoundedLossPlan
 from .cli import digest
-from .dataset import bind_model_payload, load, read_json, split_inputs
+from .dataset import bind_model_payload, bind_split, load, read_json, split_inputs, validate_saved
 from .ir import Fault
 from .rows import split_file
 from .runtime import execute, tensor
@@ -20,6 +20,10 @@ def score(opt, reader, program, torch, env):
     Checksum validation and agreement with selection state are not a signature
     or evidence that an adversarial caller cannot rewrite both artifacts.
     """
+    mixed_policy = getattr(opt,"mixed_storage",None)
+    if mixed_policy is not None and (reader.precision!="f32" or opt.bounded_loss_rows is not None
+                                      or opt.bounded_eval_examples is not None):
+        raise Fault("E-HOLDOUT-GATE","Mixed holdout requires its exact CPU f32 storage policy, without separate evaluation flags.")
     if opt.bounded_eval_examples is not None and (
             opt.bounded_eval_examples <= 0 or opt.bounded_loss_rows is None):
         raise Fault("E-EVAL-GATE","Positive evaluation examples require --bounded-loss-rows.")
@@ -35,15 +39,29 @@ def score(opt, reader, program, torch, env):
     fn = program[recipe.loss]
     # Restrict even dense scoring to exactly the comparable tied-head loss
     # pattern. The proof does not execute or alter the dense path.
-    plan = BoundedLossPlan(program,fn,adapter,opt.bounded_loss_rows or 1,
-                           eval_examples=opt.bounded_eval_examples)
+    plan = (None if mixed_policy is not None else
+            BoundedLossPlan(program,fn,adapter,opt.bounded_loss_rows or 1,
+                            eval_examples=opt.bounded_eval_examples))
     base = read_store(opt.model)
     saved = load(opt.adapter,"axl-adapter-1")
     state = load(opt.checkpoint,"axl-fit-1")
     sig = state.get("signature")
     identity(isinstance(sig,dict),"Missing training checkpoint signature.")
-    if isinstance(sig.get("loss_execution"),dict) and sig["loss_execution"].get("mode")=="mixed-loss-v1":
-        raise Fault("E-HOLDOUT-GATE","Mixed-storage checkpoint holdout is not qualified yet.")
+    mixed_checkpoint = (isinstance(sig.get("loss_execution"),dict)
+                        and sig["loss_execution"].get("mode")=="mixed-loss-v1")
+    if (mixed_checkpoint or "mixed_base_content_sha256" in sig) and mixed_policy is None:
+        raise Fault("E-HOLDOUT-GATE","Supply the exact --mixed-storage policy used for this checkpoint.")
+    if mixed_policy is not None:
+        from .factorized_lora import MODE
+        from .mixed_storage import MixedRecipeLoss
+        if recipe.from_weights or not recipe.from_model.lower().endswith(".axlw"):
+            raise Fault("E-HOLDOUT-GATE","Mixed holdout requires the ordinary packed from_model recipe.")
+        plan=MixedRecipeLoss(mixed_policy,program,fn,adapter)
+        identity(mixed_checkpoint and sig["loss_execution"]==plan.signature
+                 and sig.get("lora_execution")==MODE,
+                 "Mixed storage policy or execution mode differs from training.")
+        validate_saved(base,reader,fn,env,match_entry=False)
+        validate_saved(base,reader,program[adapter.entry],env)
     base_digest = digest(base)
     lineage = dict(parent_digest=base_digest,parent_step=base["step"],recipe=name,
                    trainable=sorted(recipe.trainable))
@@ -66,11 +84,10 @@ def score(opt, reader, program, torch, env):
     paths = [(path.parent/manifest[key]).resolve() for key in ("train","validation","test")]
     if len(set(paths))!=3:
         raise Fault("E-SPLIT","Reserve a separate final test file.")
-    train,valid,held = (split_file(p,recipe.fields) for p in paths)
-    for raw in (train,valid,held):
+    train,valid = (split_file(p,recipe.fields) for p in paths[:2])
+    for raw in (train,valid):
         split_inputs(raw,fn)
-    if (set(held["ids"]) & (set(train["ids"]) | set(valid["ids"]))
-            or set(train["ids"]) & set(valid["ids"])):
+    if set(train["ids"]) & set(valid["ids"]):
         raise Fault("E-SPLIT","Training, validation and final test IDs must be disjoint.")
     td,vd = digest(train),digest(valid)
     identity(sig.get("dataset")==digest([dict(manifest,parameters=base["parameters"]),td,vd]),
@@ -98,18 +115,43 @@ def score(opt, reader, program, torch, env):
     factors = {k:tensor(v,torch) for k,v in saved["factors"].items()}
     identity(all(tuple(v.shape)==shapes[k] and torch.isfinite(v).all().item()
                  for k,v in factors.items()),"Selected factor shape or finite values differ.")
-    args,_,_ = bind_model_payload(base,split_inputs(held,fn),reader,fn,torch,env)
-    actual_base = bound_base_key(base,dict(zip(fn.params,args,strict=True)),torch)
-    identity(saved.get("base_content_sha256")==actual_base,"Actual bound packed-base content differs.")
+    # Verify the completed validation selection and the actual mixed base
+    # before reading reserved test values. Retained leaves are loaded only once.
+    if mixed_policy is not None:
+        roots,dtypes=plan.load(base,torch)
+        plan.check_frozen(roots,torch)
+        actual_base=bound_base_key(base,roots,torch,logical_dtype=torch.float32)
+        identity(saved.get("base_content_sha256")==actual_base
+                 and sig.get("mixed_base_content_sha256")==actual_base,
+                 "Actual mixed packed-base content differs.")
+        plan.evidence["base_content_sha256"]=actual_base
+    held=split_file(paths[2],recipe.fields)
+    if set(held["ids"]) & (set(train["ids"]) | set(valid["ids"])):
+        raise Fault("E-SPLIT","Training, validation and final test IDs must be disjoint.")
+    if mixed_policy is not None:
+        bound=bind_split(held,fn,roots,torch,parameter_dtypes=dtypes)
+        plan.check_frozen(bound.args,torch)
+        args=[bound.args[k] for k in fn.params]
+    else:
+        args,_,_ = bind_model_payload(base,split_inputs(held,fn),reader,fn,torch,env)
+        actual_base = bound_base_key(base,dict(zip(fn.params,args,strict=True)),torch)
+        identity(saved.get("base_content_sha256")==actual_base,"Actual bound packed-base content differs.")
     with torch.no_grad():
-        if opt.bounded_loss_rows is None:
+        if mixed_policy is not None:
+            loss=plan.measure(program,fn,args,factors,torch,reader,stage="holdout")
+        elif opt.bounded_loss_rows is None:
             loss = execute(program,fn,adapter.apply(fn,args,factors),torch,reader).item()
         else:
             loss = plan.measure(program,fn,args,factors,torch,reader,stage="holdout")
+    if mixed_policy is not None:
+        plan.check_frozen(bound.args,torch)
+        identity(bound_base_key(base,bound.args,torch,logical_dtype=torch.float32)==actual_base,
+                 "Frozen base content changed during holdout.")
+        plan.evidence["frozen_unchanged"]=True
     return dict(recipe=name,split="test",rows=len(held["ids"]),active_tokens=int(args[3].sum().item()),
                 loss=loss,artifact_scope="checkpoint-selected",selected_step=choice.best["step"],training_step=step,
                 source_digest=reader.source_digest(),base_digest=base_digest,base_content_sha256=actual_base,
                 adapter_digest=digest(saved),checkpoint_digest=digest(state),
                 selected_factors_digest=digest(choice.weights),training_digest=td,validation_digest=vd,
                 data_digest=digest(held),environment=env,
-                **(plan.report() if opt.bounded_loss_rows is not None else {}))
+                **(plan.report() if opt.bounded_loss_rows is not None or mixed_policy is not None else {}))

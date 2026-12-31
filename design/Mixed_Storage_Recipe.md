@@ -44,9 +44,11 @@ execution option; do not combine it with `--factorized-lora`,
 `--bounded-loss-rows`, `--bounded-eval-examples`, or `--stream-text`.
 The public `probe` command explicitly rejects mixed storage (the legacy
 observer would clone frozen weights). Separate metric, study, sharded or
-corpus input, direct `from_weights`, other precision/backend and mixed
-checkpoint `score-adapter` are unsupported. The declared final test
-split, if any, is not used to select or train.
+corpus input, direct `from_weights` and other precision/backend are
+unsupported. The declared final test split, if any, is not used to
+select or train. After a completed run with validation-loss selection,
+`score-adapter` accepts the exact same mixed storage policy; see
+[final test scoring](Selected_Adapter_Holdout.md).
 
 ## Identity, bounded storage and output
 

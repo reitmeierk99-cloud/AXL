@@ -226,6 +226,7 @@ def options(argv):
     score.add_argument("--model",type=Path,required=True,help="Verified packed base used for training")
     score.add_argument("--adapter",type=Path,required=True)
     score.add_argument("--checkpoint",type=Path,required=True,help="Completed training checkpoint containing validation-selected factors")
+    score.add_argument("--mixed-storage",type=Path,help="Exact frozen BF16 policy from the completed mixed-storage training checkpoint")
     score.add_argument("--bounded-loss-rows",type=int,help="Bound final vocabulary projection rows; default is dense")
     score.add_argument("--bounded-eval-examples",type=int,help="Bound final examples per call; requires bounded vocabulary loss")
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
@@ -376,9 +377,9 @@ def command(opt):
                                       "opt_in":["--bounded-loss-rows","--bounded-eval-examples"],
                                       "scope":"checkpoint-selected packed-base from_model adapter, ordinary independent test split, tied-head masked CE",
                                       "device_fit_verified":False},
-                    mixed_storage={"command":"build","flag":"--mixed-storage","policy":"axl-mixed-storage-1",
-                                   "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss and epoch evaluation",
-                                   "probe_supported":False,"holdout_supported":False,"device_fit_verified":False},
+                    mixed_storage={"command":"build","commands":["build","score-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
+                                   "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss, epoch evaluation and checkpoint-selected test scoring",
+                                   "probe_supported":False,"holdout_supported":True,"device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),

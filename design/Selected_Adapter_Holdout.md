@@ -20,12 +20,40 @@ The declared recipe must use `from_model` with a packed base, ordinary
 unsharded non-corpus data, a tied frozen input/output embedding, sole masked
 cross entropy and `select min loss`, without a separate metric. The
 checkpoint must be complete or stopped by its declared validation selection.
-The optional score execution limits do not alter the stored training
-signature, run another optimizer step, or change selection. The default
+The ordinary dense or bounded score execution limits do not alter the
+stored training signature, run another optimizer step, or change selection. The default
 score uses ordinary dense effective weights. The bounded score uses the
 checked factorized prefix and tiled vocabulary loss, optionally proven
 sample-independent example partitioning. A wholly inactive example batch
 still checks finite projections. An entirely inactive test split fails.
+
+## Mixed-storage checkpoint scoring
+
+For a completed CPU f32 mixed-storage build, use the same explicit
+`axl-mixed-storage-1` JSON policy, not the ordinary score flags:
+
+```sh
+python -m axl build text.axl --recipe adapt --mixed-storage policy.json --checkpoint run.ck --adapter-out adapted.json
+python -m axl score-adapter text.axl --recipe adapt --model base.axlw --checkpoint run.ck --adapter adapted.json --mixed-storage policy.json
+```
+
+The scorer requires the checkpoint's exact mixed loss signature and
+factorized execution mode, the canonical logical packed-base digest
+recorded by both the checkpoint and adapter, and original train/validation
+data fingerprints. The selected step and factors come from reconstructed
+validation selection, not the latest optimizer state. Verify selection
+and actual mixed base before reading reserved test values. The original
+stored BF16 leaves are bound once without a full eager FP32 copy. Recheck
+the identity/version and bounded logical base hash before reporting.
+The existing mixed loss pools active token numerators/counts across the
+policy's evaluation batches; inactive batches still project and check
+their rows. Resident base bytes, projection counters, loss tiles and
+evaluation calls are reported. Actual materialization counts are verified
+by the synthetic acceptance test.
+No optimizer update, test-driven selection, silent fallback, policy
+change, separate bounded flags, or mixed probe. The same checkpoint and
+adapter are read-only. Actual peak memory, pretrained weights, GPU fit
+and independent generalization remain unverified.
 
 ## Provenance and exact scope
 
@@ -46,12 +74,14 @@ still checks finite projections. An entirely inactive test split fails.
   A caller must preserve the trusted checkpoint separately. Matching
   self-checksummed files are not a cryptographic signature, independently
   authenticated proof of a training event, or an unforgeable attestation.
-- Both modes require eager torch-cpu with the original checkpoint environment.
+- All modes require torch-cpu with the original checkpoint environment;
+  mixed scoring binds retained BF16 leaves rather than eagerly widening them.
   No heldout generation, task quality or independent generalization claim.
   No streaming dataset, arbitrary adapter, arbitrary loss, shard, CUDA,
   full-size pretrained or device-fit qualification. The whole input split
-  remains resident; only the vocabulary tiles and optional prefix example
-  batch are bounded. Score output is JSON on stdout; no artifact is modified.
+  remains resident. The bounded routes limit vocabulary tiles and optional
+  prefix example batches; mixed storage additionally bounds frozen
+  projection casts. Score output is JSON on stdout; no artifact is modified.
 
 ## Reproduce the synthetic acceptance test
 
@@ -70,3 +100,25 @@ training checkpoint and adapter byte-identical but changes heldout loss.
 It also rejects changed training content, overlapping IDs, invalid masks,
 invalid active labels and an empty active split. See
 [receipt](../examples/qwen35-text/evidence/selected-holdout-receipt.json).
+
+
+### Mixed-storage acceptance
+
+```sh
+PYTHONPATH=tests:. OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python -B -m unittest test_mixed_recipe.MixedRecipeTests.test_mixed_checkpoint_selected_holdout_is_bound_and_read_only
+```
+
+The 32-block reduced-width fixture trains with the mixed policy and
+retains validation-selected step 3 of 6. On the same selected factors
+and packed source bytes, mixed test loss 3.81268310546875 matches the
+independent eager FP32 reference 3.812683582305908 within atol 2e-6 /
+rtol 2e-5. All 426 materializations are observed; 201 retained BF16
+leaves remain BF16, and the 225 other leaves are FP32. Three test
+examples include two entirely inactive examples; all 18 token rows
+are projected and only five active tokens scored. Changing only
+reserved labels changes loss, while a fresh build reproduces the
+selected adapter and checkpoint byte-for-byte. A relabeled later-step
+adapter and an incorrect logical base digest fail before reading
+the test split; mismatched policy, changed train data, paused training,
+overlap and an all-inactive split fail closed. The base is unchanged.
+See the [synthetic receipt](../examples/qwen35-text/evidence/mixed-selected-holdout-receipt.json).

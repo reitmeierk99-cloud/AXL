@@ -1,0 +1,170 @@
+{
+  "actual_materialized_leaves": 426,
+  "changed_test": {
+    "active_tokens": 5,
+    "adapter_digest": "d35d75ddab3083efda5a3d629f85f246eb581cdf98302e4fbcd28bc52aefeae2",
+    "artifact_scope": "checkpoint-selected",
+    "base_content_sha256": "4af9f5069fba28b4de048bd005ebf6dadc35e9f459b7c93f7f889200374620d2",
+    "base_digest": "7740bdfe3cea5ba3632a3ab91ab8c5757ddeb702b8fd2fb63a27dfcd709f94dd",
+    "checkpoint_digest": "d668c5307c416fef6180fe25d147f0df1c70fd5728d100651d42175b408f75b0",
+    "data_digest": "7da6ade3321dbbca77e840b3cdb19782b88cc03aa731d66a2de20a7792875a62",
+    "environment": {
+      "device": "cpu",
+      "dtype": "f32",
+      "python": "3.12.14",
+      "torch": "2.7.1+cpu"
+    },
+    "eval_batches": {
+      "holdout": {
+        "calls": 3,
+        "max_examples": 1
+      }
+    },
+    "loss": 3.7900569915771483,
+    "loss_execution": {
+      "eval_examples": 1,
+      "explicit_projection_count": 200,
+      "gather_rows": 3,
+      "loss_rows": 3,
+      "mode": "mixed-loss-v1",
+      "projection_tile": 5,
+      "vocab_tile": 7
+    },
+    "loss_tiles": {
+      "holdout": {
+        "frozen_projection_forward_tiles": 3336,
+        "frozen_projection_paths": 200,
+        "max_projection_cast_elements": 320,
+        "other_observed_counters": {
+          "evaluation_batches": {
+            "calls": 3,
+            "max_examples": 1
+          },
+          "p.embed": {
+            "max_gather_elements": 48
+          }
+        },
+        "tied_loss": {
+          "forward_projected_rows": 18,
+          "forward_tiles": 42,
+          "max_cast_elements": 112,
+          "max_forward_cast_elements": 112,
+          "max_forward_logits_elements": 21,
+          "max_logits_elements": 21
+        }
+      }
+    },
+    "mixed_storage": {
+      "base_content_sha256": "4af9f5069fba28b4de048bd005ebf6dadc35e9f459b7c93f7f889200374620d2",
+      "device_fit_verified": false,
+      "eager_fp32_leaves": 225,
+      "frozen_unchanged": true,
+      "resident_bytes": 212512,
+      "retained_bf16_leaves": 201
+    },
+    "recipe": "adapt",
+    "rows": 3,
+    "selected_factors_digest": "1c3f6c91ce9ce2f82fe830551c5774d2e164d723d8a718c4f3ea30ba6452a510",
+    "selected_step": 3,
+    "source_digest": "c104fba1a3a07089c6a3f2938eac449fe10a0ec07b5a09686a6b651e61014c12",
+    "split": "test",
+    "training_digest": "0425648404719b38be01c6ddb0b4411dd7ee6c0d9df0bd3602de7943b4a5feed",
+    "training_step": 6,
+    "validation_digest": "99faa68ec078205da0185467f441796c00598fbf4dedae9faecbf34247eaf9ae"
+  },
+  "dense_reference_loss": 3.812683582305908,
+  "fixture": {
+    "active_heldout_tokens": 5,
+    "all_inactive_test_examples": 2,
+    "heldout_examples": 3,
+    "hidden_width": 16,
+    "training_examples": 5,
+    "validation_examples": 3,
+    "vocabulary": 43
+  },
+  "focused_test_seconds": 75.861,
+  "full_suite": {
+    "audited_socket_attempts": 0,
+    "elapsed_seconds": 957.693,
+    "optional_skips": 4,
+    "passed": 402,
+    "tests": 406
+  },
+  "identical_training": true,
+  "mixed": {
+    "active_tokens": 5,
+    "adapter_digest": "d35d75ddab3083efda5a3d629f85f246eb581cdf98302e4fbcd28bc52aefeae2",
+    "artifact_scope": "checkpoint-selected",
+    "base_content_sha256": "4af9f5069fba28b4de048bd005ebf6dadc35e9f459b7c93f7f889200374620d2",
+    "base_digest": "7740bdfe3cea5ba3632a3ab91ab8c5757ddeb702b8fd2fb63a27dfcd709f94dd",
+    "checkpoint_digest": "d668c5307c416fef6180fe25d147f0df1c70fd5728d100651d42175b408f75b0",
+    "data_digest": "1fe6e28aff67b303f39dfd1cd64fd9d2c064d5e9c51ee57eccbe3d43f10c292b",
+    "environment": {
+      "device": "cpu",
+      "dtype": "f32",
+      "python": "3.12.14",
+      "torch": "2.7.1+cpu"
+    },
+    "eval_batches": {
+      "holdout": {
+        "calls": 3,
+        "max_examples": 1
+      }
+    },
+    "loss": 3.81268310546875,
+    "loss_execution": {
+      "eval_examples": 1,
+      "explicit_projection_count": 200,
+      "gather_rows": 3,
+      "loss_rows": 3,
+      "mode": "mixed-loss-v1",
+      "projection_tile": 5,
+      "vocab_tile": 7
+    },
+    "loss_tiles": {
+      "holdout": {
+        "frozen_projection_forward_tiles": 3336,
+        "frozen_projection_paths": 200,
+        "max_projection_cast_elements": 320,
+        "other_observed_counters": {
+          "evaluation_batches": {
+            "calls": 3,
+            "max_examples": 1
+          },
+          "p.embed": {
+            "max_gather_elements": 48
+          }
+        },
+        "tied_loss": {
+          "forward_projected_rows": 18,
+          "forward_tiles": 42,
+          "max_cast_elements": 112,
+          "max_forward_cast_elements": 112,
+          "max_forward_logits_elements": 21,
+          "max_logits_elements": 21
+        }
+      }
+    },
+    "mixed_storage": {
+      "base_content_sha256": "4af9f5069fba28b4de048bd005ebf6dadc35e9f459b7c93f7f889200374620d2",
+      "device_fit_verified": false,
+      "eager_fp32_leaves": 225,
+      "frozen_unchanged": true,
+      "resident_bytes": 212512,
+      "retained_bf16_leaves": 201
+    },
+    "recipe": "adapt",
+    "rows": 3,
+    "selected_factors_digest": "1c3f6c91ce9ce2f82fe830551c5774d2e164d723d8a718c4f3ea30ba6452a510",
+    "selected_step": 3,
+    "source_digest": "c104fba1a3a07089c6a3f2938eac449fe10a0ec07b5a09686a6b651e61014c12",
+    "split": "test",
+    "training_digest": "0425648404719b38be01c6ddb0b4411dd7ee6c0d9df0bd3602de7943b4a5feed",
+    "training_step": 6,
+    "validation_digest": "99faa68ec078205da0185467f441796c00598fbf4dedae9faecbf34247eaf9ae"
+  },
+  "network_attempts": 0,
+  "retained_never_widened": true,
+  "scope": "CPU f32 reduced-width synthetic 32-block Qwen-shaped fixture, not actual pretrained or GPU fit",
+  "stale_rejected_before_test_read": true
+}

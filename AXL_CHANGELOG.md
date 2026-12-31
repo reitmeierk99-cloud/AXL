@@ -35,6 +35,53 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-31 — Candidate 0.45 checkpoint-selected mixed-storage test scoring
+
+**Change.** Connect the checked native mixed storage recipe to reserved
+test scoring after validation selection.
+
+**Syntax.** `axl score-adapter SOURCE --recipe NAME --model BASE.axlw
+--checkpoint RUN.ck --adapter ADAPTER.json --mixed-storage POLICY.json`.
+Use exactly the mixed storage policy used for training; no new grammar.
+The ordinary dense and separately tiled scoring flags remain available
+for ordinary checkpoints, not for mixed checkpoints.
+
+**Semantics and pitfalls.** Require completed CPU f32 ordinary
+packed-base adapter training, original train/validation data and
+checkpoint execution signature, exact selected step and selected factor
+digest reconstructed from validation history. Check the logical base
+digest in both checkpoint and adapter against the actual bound base
+before reading test values. One original mixed base, with frozen BF16
+leaves retained and bounded FP32 computation. Separate disjoint test IDs,
+no optimizer or selection updates, no fallback, no artifact writes.
+Pool active token counts across bounded batches; even inactive batches
+project and check their rows. Reject missing/changed policy, later-state
+factors relabeled as selected, changed train/validation data, paused
+checkpoints and invalid splits. Base verification is bounded and
+read-only; no proof of semantic independence, model quality, actual
+pretrained weights, GPU memory fit or cryptographic attestation.
+Mixed probe remains unsupported.
+
+**Files.** CLI and selected holdout scorer, mixed bridge documentation,
+capability snapshot, reference, [design](design/Selected_Adapter_Holdout.md),
+`tests/test_mixed_recipe.py` and
+[receipt](examples/qwen35-text/evidence/mixed-selected-holdout-receipt.json).
+
+**Verified.** Python 3.12.14 / torch 2.7.1+cpu, reduced-width synthetic
+32-block Qwen-shaped model, 43-token vocabulary. Step 3 selected of
+6 total updates, three test examples with 5 active tokens. Mixed loss
+3.81268310546875 vs independent dense same-factor score
+3.812683582305908 (atol 2e-6 / rtol 2e-5). All 426 packed leaves loaded
+once (201 retained BF16, 225 FP32), resident base 212,512 bytes
+(not peak); 18 projected rows, 42 head tiles, three eval calls.
+Wrong base digest and relabeled later-step factors fail before test
+reads. Changing only test targets changes loss to 3.7900569915771483,
+and a new build yields byte-identical checkpoint/adapter. The original
+base is unchanged. Focused test passed in 75.861 s. Full offline
+suite 406 run, 402 passed, four optional skips, 957.693 s, zero audited
+Python socket attempts. No GPU claim.
+
+
 ### 2026-12-30 — Candidate 0.45 opt-in mixed packed-base training recipe
 
 **Change.** Connect native mixed frozen BF16 storage and FP32 loss to
