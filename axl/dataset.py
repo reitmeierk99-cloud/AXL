@@ -433,6 +433,13 @@ def _fit(opt, reader, program, torch, env, store):
     observer = getattr(opt,"probe_observer",None)
     if observer:
         observed = {n:v for n,v in data.leaves.items() if n.split(".")[0] in roots} | params
+        if mixed_key is not None:
+            from .probe import MixedUpdateProbe
+            if (not isinstance(observer,MixedUpdateProbe) or set(loss_plan.leaves)&set(params)
+                    or set(observed)-set(params)!=set(loss_plan.leaves)
+                    or any(observed[k] is not v for k,v in loss_plan.leaves.items())
+                    or not set(opt.trainable)<=set(params)):
+                raise Fault("E-PROBE","Mixed probe requires exact frozen-base and selected-factor coverage.")
         observer.begin(observed,opt.trainable)
     while step < stop and seen < batch_stop and not (choice and choice.stopped):
         position = cursor(seen)
@@ -484,6 +491,11 @@ def _fit(opt, reader, program, torch, env, store):
                 if study.evaluate_step(step,path):
                     checkpoint(study.folder/"selected.axlc")
             if observer:
+                if mixed_key is not None:
+                    loss_plan.check_frozen(data.args,torch)
+                    if bound_base_key(parent,data.args,torch,logical_dtype=torch.float32)!=mixed_key:
+                        raise Fault("E-MIXED-STORAGE-GATE","Frozen base content changed during mixed probe.")
+                    loss_plan.evidence["frozen_unchanged"]=True
                 return dict(observer.finish(observed,step,result,velocity=velocity,adamw=adamw,pending=pending),
                             **({"lora_execution":MODE} if projection_plans else {}),
                             **(loss_plan.report() if loss_plan else {}))

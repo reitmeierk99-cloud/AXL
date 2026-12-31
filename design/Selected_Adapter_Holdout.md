@@ -51,7 +51,8 @@ their rows. Resident base bytes, projection counters, loss tiles and
 evaluation calls are reported. Actual materialization counts are verified
 by the synthetic acceptance test.
 No optimizer update, test-driven selection, silent fallback, policy
-change, separate bounded flags, or mixed probe. The same checkpoint and
+change or separate bounded flags. Mixed probes are a separate command,
+not part of scoring. The same checkpoint and
 adapter are read-only. Actual peak memory, pretrained weights, GPU fit
 and independent generalization remain unverified.
 

@@ -42,8 +42,8 @@ all five positive limits, and the logical base content hash. Mode or
 tile changes reject rather than silently fall back. This is a separate
 execution option; do not combine it with `--factorized-lora`,
 `--bounded-loss-rows`, `--bounded-eval-examples`, or `--stream-text`.
-The public `probe` command explicitly rejects mixed storage (the legacy
-observer would clone frozen weights). Separate metric, study, sharded or
+The mixed `probe` command uses a separate bounded observer (see below).
+Separate metric, study, sharded or
 corpus input, direct `from_weights` and other precision/backend are
 unsupported. The declared final test split, if any, is not used to
 select or train. After a completed run with validation-loss selection,
@@ -98,10 +98,28 @@ BF16 for 201 retained leaves and FP32 for 225 other leaves, with no
 BF16 source widened during loading; mixed unique bound base bytes
 212,512 vs 394,112 eager (not peak RAM). The canonical logical hash also
 matches the eager hash over a noncontiguous table spanning multiple
-1 MiB chunks. Missing or mutated frozen leaves reject. The actual
-mixed probe and selected holdout fail explicitly, not by defaulting to
-dense. No pretrained or physical GPU qualification.
+1 MiB chunks. Missing or mutated frozen leaves reject. No pretrained or physical GPU qualification.
 
-Future work: separately qualify a bounded observer and mixed checkpoint
-holdout; actual pinned Qwen weights, forward/logits parity, device
-placement and allocator peaks remain separate gates.
+## Bounded one-update probe
+
+```sh
+axl probe text.axl --recipe adapt --mixed-storage policy.json --resume run.ck
+```
+
+Omit resume to probe from the initial factors. This uses the actual mixed
+recipe and executes one optimizer update in memory. No checkpoint or adapter
+is published. Unlike the ordinary observer, the mixed observer clones only
+selected factors and hashes all other leaves in bounded raw-byte chunks
+(at most 1 MiB per chunk). It records exact path/shape/dtype/device coverage,
+raw frozen digests and factor digests before and after; the trainer also
+checks the frozen binding identity/version and canonical logical base key
+before returning early. A no-change update is not a passing mixed probe.
+Samples report shape/dtype/device, not token or label contents. Loss values
+remain scoped to the last microbatch. The synthetic resume probe matches
+actual step 3 optimizer checkpoint factors exactly, not a selected export;
+all ten factors changed and all 426 frozen leaves remained unchanged with
+zero frozen snapshot bytes. Missing leaf, mutation (including a data alias),
+changed policy and no-op controls reject or fail. [Receipt](../examples/qwen35-text/evidence/mixed-probe-receipt.json).
+
+Actual pinned Qwen weights, forward/logits parity, GPU placement and allocator
+peaks remain separate gates.

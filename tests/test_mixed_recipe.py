@@ -1,4 +1,4 @@
-"""Actual build/resume, mixed packed BF16 storage; no probe or GPU claims."""
+"""Actual build/resume/probe/holdout, mixed packed BF16 storage; no GPU claims."""
 import ctypes
 import json
 from pathlib import Path
@@ -284,11 +284,87 @@ class MixedRecipeTests(unittest.TestCase):
             with self.assertRaisesRegex(Fault,"Frozen base changed"):
                 bridge.check_frozen(weights,t)
 
+    def test_mixed_probe_matches_actual_update_and_preserves_base(self):
+        from axl.dataset import load
+        from axl.cli import digest,command,options
+        from axl.ir import Fault
+        from unittest.mock import patch
+        self.prepare()
+        self.build("resume-source","--max-steps",2)
+        self.build("step-three","--max-steps",1,"--resume",self.root/"resume-source.ck")
+        state=load(self.root/"resume-source.ck","axl-fit-1")
+        next_state=load(self.root/"step-three.ck","axl-fit-1")
+        args=("probe",self.src,"--recipe","adapt","--mixed-storage",self.policy,
+              "--resume",self.root/"resume-source.ck")
+        original={p:p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        report=cli(*args)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["step"],3)
+        self.assertEqual(report["loss_execution"],state["signature"]["loss_execution"])
+        self.assertEqual(report["factor_digest_before"],digest(state["parameters"]))
+        self.assertEqual(report["factor_digest_after"],digest(next_state["parameters"]))
+        self.assertNotEqual(report["factor_digest_before"],report["factor_digest_after"])
+        self.assertTrue(report["changed_trainable"])
+        self.assertTrue(report["frozen_unchanged"])
+        self.assertTrue(report["mixed_storage"]["frozen_unchanged"])
+        self.assertEqual(report["frozen_leaf_count"],426)
+        self.assertEqual(report["frozen_snapshot_bytes"],0)
+        self.assertEqual(report["mixed_storage"]["retained_bf16_leaves"],201)
+        self.assertEqual(report["frozen_digest_before"],report["frozen_digest_after"])
+        self.assertGreater(report["loss_tiles"]["training"]["tied_loss"]["forward_projected_rows"],0)
+        self.assertTrue(all("first_row_prefix" not in item for item in report["sample"].values()))
+        self.assertEqual(original,{p:p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        from axl.probe import MixedUpdateProbe
+        real=MixedUpdateProbe.begin
+        def begin(observer,leaves,selected):
+            real(observer,leaves,selected)
+            self.assertEqual(set(observer.before),set(selected))
+            # A data alias bypasses the tensor version counter; the final hash must still reject.
+            victim=next(v for k,v in leaves.items() if k not in selected)
+            victim.data.add_(1)
+        with patch.object(MixedUpdateProbe,"begin",begin):
+            with self.assertRaisesRegex(Fault,"Frozen base content changed during mixed probe"):
+                command(options(list(map(str,args))))
+        self.assertEqual(original,{p:p.read_bytes() for p in self.root.rglob("*") if p.is_file()})
+        self.reject("probe",self.src,"--recipe","adapt","--resume",self.root/"resume-source.ck",code="E-CHECKPOINT")
+        self.policy.write_text(json.dumps(dict(self.settings,vocab_tile=8)))
+        self.reject(*args,code="E-CHECKPOINT")
+        self.policy.write_text(original[self.policy].decode())
+        print(json.dumps(dict(step=report["step"],changed_trainable=report["changed_trainable"],
+              factor_digest_before=report["factor_digest_before"],factor_digest_after=report["factor_digest_after"],
+              frozen_leaf_count=report["frozen_leaf_count"],frozen_snapshot_bytes=report["frozen_snapshot_bytes"],
+              loss_before=report["loss_before"],loss_after=report["loss_after"],loss_scope=report["loss_scope"],
+              frozen_digest_before=report["frozen_digest_before"],frozen_digest_after=report["frozen_digest_after"],
+              mixed_storage=report["mixed_storage"],tied_loss_tiles={k:v["tied_loss"] for k,v in report["loss_tiles"].items()},exact_checkpoint_parity=True,
+              input_artifacts_unchanged=True)))
+
+    def test_mixed_probe_missing_leaf_and_noop_cannot_pass(self):
+        from axl.probe import MixedUpdateProbe
+        from axl.ir import Fault
+        t=load_torch()
+        leaves={"p.frozen":t.ones((2,2),dtype=t.bfloat16),"f":t.ones(2)}
+        observer=MixedUpdateProbe()
+        large=t.arange(1024*1024,dtype=t.float32).reshape(1024,1024).bfloat16().T
+        self.assertEqual(observer.frozen_key({"x":large}),observer.frozen_key({"x":large.contiguous()}))
+        before=observer.frozen_key({"x":large})
+        large[-1,-1]=0
+        self.assertNotEqual(before,observer.frozen_key({"x":large}))
+        observer.begin(leaves,["f"])
+        with self.assertRaises(Fault):
+            observer.finish({"f":leaves["f"]},1,dict(loss=1.,after=1.),velocity={},adamw=None,pending=None)
+        report=observer.finish(leaves,1,dict(loss=1.,after=1.),velocity={},adamw=None,pending=None)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["changed_trainable"],[])
+        self.assertTrue(report["frozen_unchanged"])
+        leaves["p.frozen"].data.add_(1)
+        with self.assertRaises(Fault):
+            observer.finish(leaves,1,dict(loss=1.,after=1.),velocity={},adamw=None,pending=None)
+
     def test_mixed_preflight_fails_closed(self):
         self.prepare()
         bad=self.root/"bad.json"
         args=("build",self.src,"--recipe","adapt","--adapter-out",bad,"--mixed-storage",self.policy)
-        self.reject("probe",self.src,"--recipe","adapt","--mixed-storage",self.policy,code="E-MIXED-STORAGE-GATE")
+        self.reject("probe",self.src,"--recipe","adapt","--mixed-storage",self.policy,"--factorized-lora",code="E-MIXED-STORAGE-GATE")
         self.reject(*args,"--factorized-lora",code="E-MIXED-STORAGE-GATE")
         self.reject(*args,"--target","stdlib-cpu",code="E-MIXED-STORAGE-GATE")
         self.policy.write_text(json.dumps(dict(self.settings,projection_tile=0)))

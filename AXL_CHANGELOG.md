@@ -35,6 +35,23 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-31 — 0.45 candidate: bounded mixed-storage update probe
+
+**Change.** The existing `probe` command supports an explicit mixed-storage policy for the ordinary packed-base CPU f32 adapter route. No expression syntax changes.
+
+**Syntax.** `axl probe SOURCE --recipe NAME --mixed-storage POLICY.json [--resume RUN.ck]`. Use the identical policy and checked run signature for resume; no combined factorized/bounded flags or streaming, sharded, metric or study routes.
+
+**Semantics.** A real isolated optimizer update uses the same native mixed loss as build. The observer snapshots selected factors only, checks raw frozen bytes in bounded chunks plus complete path/shape/dtype/device coverage, and the trainer verifies canonical base identity before early return. Require a changed factor and expected placement for pass. The report includes factor digests comparable to current optimizer checkpoint parameters, frozen digests, actual loss dispatch counters and shape-only batch metadata. Last-microbatch loss scope is unchanged; no published checkpoint/adapter, and no raw sample token/label prefixes.
+
+**Pitfall.** The selected export may be from a different optimizer step. Compare the probe with the current optimizer checkpoint, not selected export. Zero frozen snapshot bytes is not a peak-memory measurement; actual pretrained bytes and CUDA remain unqualified.
+
+**Files.** `axl/probe.py`, `axl/dataset.py`, `axl/recipe.py`, `axl/cli.py`, `axl/mixed_storage.py`, `tests/test_mixed_recipe.py`, reference, capability, design and evidence.
+
+**Verified:** Python 3.12.14, Torch 2.7.1+cpu. Synthetic reduced-width 32-block Qwen-shaped packed base, resumed step 2 → 3: all ten selected factors changed, digest exactly matched actual build checkpoint; 426 frozen leaves unchanged, 201 retained BF16 and 225 FP32, zero frozen clones. Last microbatch loss 3.7941887378692627 → 3.762120008468628. Source artifacts unchanged; missing leaf, raw mutation, no-op, missing/changed policy controls passed. Two focused tests and full `python -B -m unittest discover -s tests -v`: 408 run, 404 passed, 4 optional skips, 887.780 s, zero audited Python socket attempts. [Receipt](examples/qwen35-text/evidence/mixed-probe-receipt.json).
+
+**UNVERIFIED:** actual pretrained Qwen, full-scale memory/throughput peaks, physical CUDA and independent generalization.
+
+
 ### 2026-12-31 — Candidate 0.45 checkpoint-selected mixed-storage test scoring
 
 **Change.** Connect the checked native mixed storage recipe to reserved

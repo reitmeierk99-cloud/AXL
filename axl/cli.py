@@ -240,7 +240,7 @@ def options(argv):
     for action_parser in (build,probe,plan,preview):
         action_parser.add_argument("--stream-text",action="store_true",help="Use disk-backed text windows and bounded minibatches")
     for action_parser in (build,probe):
-        action_parser.add_argument("--mixed-storage",type=Path,help="Opt-in JSON frozen BF16 storage policy; packed-base CPU f32 build only")
+        action_parser.add_argument("--mixed-storage",type=Path,help="Opt-in JSON frozen BF16 storage policy; packed-base CPU f32 build or probe")
         action_parser.add_argument("--factorized-lora",action="store_true",help="Opt in to checked CPU factorized LoRA projection training")
         action_parser.add_argument("--bounded-loss-rows",type=int,help="Limit frozen tied-head vocabulary loss to this many token rows; requires --factorized-lora")
         action_parser.add_argument("--bounded-eval-examples",type=int,help="Bound epoch evaluation to this many examples; requires bounded vocabulary loss and a proven sample-independent prefix")
@@ -377,9 +377,9 @@ def command(opt):
                                       "opt_in":["--bounded-loss-rows","--bounded-eval-examples"],
                                       "scope":"checkpoint-selected packed-base from_model adapter, ordinary independent test split, tied-head masked CE",
                                       "device_fit_verified":False},
-                    mixed_storage={"command":"build","commands":["build","score-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
-                                   "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss, epoch evaluation and checkpoint-selected test scoring",
-                                   "probe_supported":False,"holdout_supported":True,"device_fit_verified":False},
+                    mixed_storage={"command":"build","commands":["build","probe","score-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
+                                   "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss, epoch evaluation, one-update probe and checkpoint-selected test scoring",
+                                   "probe_supported":True,"holdout_supported":True,"device_fit_verified":False},
                     base_storage={"axlw-1":{"extension":".axlw","source":"safetensors","default_for":"from_weights",
                                             "settings":["budget_mib","buffer_bytes"]},"axl-model-2":{"extension":".json"}},
                     weights=["pytorch_state_dict","safetensors","safetensors_index"],operators=sorted(OPS),
@@ -507,12 +507,12 @@ def compiled_command(opt,reader,program,revision=None):
         return score(opt,reader,program,torch,env)
     if getattr(opt,"mixed_storage",None) is not None:
         from .targets import read_target
-        if (opt.action!="build" or read_target(opt.target)[0]!="torch-cpu"
+        if (opt.action not in ("build","probe") or read_target(opt.target)[0]!="torch-cpu"
                 or reader.precision!="f32" or getattr(opt,"stream_text",False)
                 or getattr(opt,"factorized_lora",False)
                 or getattr(opt,"bounded_loss_rows",None) is not None
                 or getattr(opt,"bounded_eval_examples",None) is not None):
-            raise Fault("E-MIXED-STORAGE-GATE","Mixed storage is a separate CPU f32 build mode; probe and other modes are unsupported.")
+            raise Fault("E-MIXED-STORAGE-GATE","Mixed storage requires a separate CPU f32 build or probe mode.")
     if getattr(opt,"bounded_eval_examples",None) is not None:
         if opt.bounded_eval_examples<=0 or opt.bounded_loss_rows is None:
             raise Fault("E-EVAL-GATE","Positive evaluation examples require --bounded-loss-rows.")

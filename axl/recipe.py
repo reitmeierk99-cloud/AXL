@@ -217,11 +217,11 @@ def build(opt, reader, program, torch, env):
         if (not recipe.adapter or not recipe.dataset or not recipe.from_model
                 or Path(recipe.from_model).suffix.lower()!=".axlw" or recipe.from_weights
                 or recipe.corpus or recipe.metric or getattr(opt,"checkpoint_study",None)
-                or getattr(opt,"probe_observer",None) or getattr(opt,"stream_text",False)
+                or getattr(opt,"stream_text",False)
                 or factorized or getattr(opt,"bounded_loss_rows",None) is not None
                 or getattr(opt,"bounded_eval_examples",None) is not None
                 or reader.precision!="f32"):
-            raise Fault("E-MIXED-STORAGE-GATE","Choose an ordinary packed from_model CPU f32 adapter recipe without metric, study or probe.")
+            raise Fault("E-MIXED-STORAGE-GATE","Choose an ordinary packed from_model CPU f32 adapter recipe without metric or study.")
         loss_plan=MixedRecipeLoss(mixed_policy,program,program[recipe.loss],reader.adapters[recipe.adapter])
         factorized=True
     tile_rows = getattr(opt,"bounded_loss_rows",None)
