@@ -360,6 +360,103 @@ class MixedRecipeTests(unittest.TestCase):
         with self.assertRaises(Fault):
             observer.finish(leaves,1,dict(loss=1.,after=1.),velocity={},adamw=None,pending=None)
 
+    def test_mixed_binary_checkpoint_resume_probe_and_selected_holdout(self):
+        from zipfile import ZipFile
+        from struct import pack,unpack
+        from axl.dataset import load
+        from axl.cli import digest
+        self.prepare()
+        folder=self.root/"lora-fixture"
+        manifest=folder/"dataset.json"
+        manifest.write_text(json.dumps(dict(json.loads(manifest.read_text()),test="test.json")))
+        held=folder/"test.json"
+        held.write_text(json.dumps(dict(ids=["held-0","held-1","held-2"],inputs=dict(
+            tokens=[[5,14,16,32,8,6],[6,9,1,10,2,3],[36,37,38,39,40,41]],
+            targets=[[-99]*6,[-99]*6,[37,38,-99,40,41,42]],
+            mask=[[0]*6,[0]*6,[1,1,0,1,1,1]]))))
+        original=self.base.read_bytes()
+        def binary_build(name,*flags):
+            return cli("build",self.src,"--recipe","adapt","--mixed-storage",self.policy,
+                "--adapter-out",self.root/(name+".json"),"--checkpoint",self.root/(name+".axlc"),*flags)
+        self.build("json-full")
+        self.build("json-partial","--max-steps",2)
+        partial=binary_build("binary-partial","--max-steps",2)
+        binary=self.root/"binary-partial.axlc"
+        partial_state=load(binary,"axl-fit-1")
+        self.assertEqual(partial_state,load(self.root/"json-partial.ck","axl-fit-1"))
+        self.assertEqual(partial["step"],2)
+        self.assertTrue(any(x!=0 for v in partial_state["parameters"].values() for x in v["data"]))
+        self.assertTrue(any(x!=0 for v in partial_state["moments"]["first"].values() for x in v["data"]))
+        probe=("probe",self.src,"--recipe","adapt","--mixed-storage",self.policy,"--resume")
+        binary_bytes=binary.read_bytes()
+        report=cli(*probe,binary)
+        self.assertEqual(report,cli(*probe,self.root/"json-partial.ck"))
+        self.assertTrue(report["passed"])
+        self.assertTrue(report["changed_trainable"])
+        self.assertTrue(report["frozen_unchanged"])
+        self.assertEqual(report["factor_digest_before"],digest(partial_state["parameters"]))
+        self.assertEqual(binary_bytes,binary.read_bytes())
+        out=binary_build("binary-resumed","--resume",binary)
+        final=self.root/"binary-resumed.axlc"
+        binary_state=load(final,"axl-fit-1")
+        json_state=load(self.root/"json-full.ck","axl-fit-1")
+        self.assertEqual(binary_state,json_state)
+        self.assertEqual((self.root/"binary-resumed.json").read_bytes(),(self.root/"json-full.json").read_bytes())
+        self.assertEqual((out["step"],out["model_step"]),(6,3))
+        self.assertNotEqual(binary_state["selection"]["weights"],binary_state["parameters"])
+        args=("score-adapter",self.src,"--recipe","adapt","--model",self.base,
+              "--adapter",self.root/"binary-resumed.json","--mixed-storage",self.policy,"--checkpoint")
+        final_bytes=final.read_bytes()
+        score=cli(*args,final)
+        self.assertEqual(score,cli(*args,self.root/"json-full.ck"))
+        self.assertEqual(score["selected_factors_digest"],digest(binary_state["selection"]["weights"]))
+        self.assertEqual(score["checkpoint_digest"],digest(json_state))
+        self.assertEqual(score["active_tokens"],5)
+        self.assertTrue(score["mixed_storage"]["frozen_unchanged"])
+        self.assertEqual(final_bytes,final.read_bytes())
+        # Rewrite valid ZIPs (CRC recomputed), but retain the original payload digest.
+        # Corrupt an actual factor's binary bytes, then policy metadata.
+        with ZipFile(binary) as z:
+            payloads={n:z.read(n) for n in z.namelist()}
+        meta=json.loads(payloads["manifest.json"])
+        entry=next(iter(meta["state"]["parameters"].values()))["$f64"]
+        data=payloads[entry]
+        altered=dict(payloads)
+        altered[entry]=pack("<d",unpack("<d",data[:8])[0]+1)+data[8:]
+        bad=self.root/"corrupt-factor.axlc"
+        with ZipFile(bad,"w") as z:
+            for k,v in altered.items(): z.writestr(k,v)
+        self.reject(*probe,bad,code="E-CHECKPOINT")
+        with ZipFile(final) as z:
+            payloads={n:z.read(n) for n in z.namelist()}
+        meta=json.loads(payloads["manifest.json"])
+        meta["state"]["signature"]["mixed_base_content_sha256"]="0"*64
+        payloads["manifest.json"]=json.dumps(meta).encode()
+        bad_meta=self.root/"corrupt-policy.axlc"
+        with ZipFile(bad_meta,"w") as z:
+            for k,v in payloads.items(): z.writestr(k,v)
+        self.reject(*args,bad_meta,code="E-CHECKPOINT")
+        self.policy.write_text(json.dumps(dict(self.settings,vocab_tile=8)))
+        self.reject(*probe,binary,code="E-CHECKPOINT")
+        self.policy.write_text(json.dumps(self.settings))
+        self.assertEqual(original,self.base.read_bytes())
+        self.assertEqual(binary_bytes,binary.read_bytes())
+        self.assertEqual(final_bytes,final.read_bytes())
+        print(json.dumps(dict(
+            scope="Actual mixed-storage binary checkpoint route on reduced synthetic 32-block CPU f32 graph",
+            partial_step=2,final_step=6,selected_step=3,
+            partial_payload_digest=digest(partial_state),final_payload_digest=digest(binary_state),
+            selected_factors_digest=score["selected_factors_digest"],
+            probe_factor_before=report["factor_digest_before"],probe_factor_after=report["factor_digest_after"],
+            score_loss=score["loss"],active_tokens=score["active_tokens"],
+            frozen_leaf_count=report["frozen_leaf_count"],frozen_unchanged=score["mixed_storage"]["frozen_unchanged"],
+            json_binary_partial_exact=True,json_binary_final_exact=True,adapter_bytes_exact=True,
+            probe_exact=True,selected_holdout_exact=True,corrupt_factor_rejected=True,
+            corrupt_metadata_rejected=True,changed_policy_rejected=True,input_artifacts_unchanged=True,
+            binary_partial_bytes=len(binary_bytes),binary_final_bytes=len(final_bytes),
+            json_partial_bytes=(self.root/"json-partial.ck").stat().st_size,
+            json_final_bytes=(self.root/"json-full.ck").stat().st_size)))
+
     def test_mixed_preflight_fails_closed(self):
         self.prepare()
         bad=self.root/"bad.json"

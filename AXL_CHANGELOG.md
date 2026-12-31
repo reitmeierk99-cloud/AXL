@@ -35,6 +35,23 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-31 — 0.45 candidate: qualify mixed binary checkpoint continuity
+
+**Change.** Verify the existing binary checkpoint route for mixed-storage adapter training, probe and selected holdout. No runtime, file format or expression syntax change.
+
+**Syntax.** `axl build SOURCE --recipe NAME --mixed-storage POLICY.json --checkpoint RUN.axlc --adapter-out ADAPTER.json`; use the same checkpoint for `--resume` or `score-adapter --checkpoint` with the exact mixed policy. File format chosen by extension.
+
+**Semantics.** Binary checkpoints preserve the same decoded parameters, optimizer moments, cursor, selection history and signature as JSON. Verify the independently selected weights, not the last optimizer weights. Do not compare ZIP bytes across saves because archive metadata can vary.
+
+**Pitfall.** Smaller checkpoint file size is not runtime peak memory, and integrity checksum is not external authentication. Still use trusted checkpoints and the pinned policy.
+
+**Files.** `tests/test_mixed_recipe.py`, reference, design and evidence.
+
+**Verified:** Python 3.12.14 / torch 2.7.1+cpu, actual reduced-width 32-block synthetic mixed CPU f32 recipe. Binary step 2 state equals JSON, holds nonzero factors and moments; fresh binary resume to step 6 decoded state equals uninterrupted JSON, selected step 3 adapter byte-identical. Binary and JSON probes and selected test scores exactly match, test loss 3.81268310546875 over five active tokens. Base and inputs unchanged. Rewritten valid ZIP with changed factor bytes or checksum-bound metadata rejects; changed policy rejects. Observed partial/final binary sizes 47,459/62,077 bytes vs JSON 116,820/152,892 bytes. Focused 1/1 55.053s; full suite 409 run, 405 passed, four optional skips, 1269.010s, zero audited Python sockets. [Receipt](examples/qwen35-text/evidence/mixed-binary-checkpoint-receipt.json).
+
+**UNVERIFIED:** actual pretrained Qwen, full-scale memory/throughput peaks, physical GPUs and independent generalization.
+
+
 ### 2026-12-31 — 0.45 candidate: bounded mixed-storage update probe
 
 **Change.** The existing `probe` command supports an explicit mixed-storage policy for the ordinary packed-base CPU f32 adapter route. No expression syntax changes.

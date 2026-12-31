@@ -100,6 +100,26 @@ BF16 source widened during loading; mixed unique bound base bytes
 matches the eager hash over a noncontiguous table spanning multiple
 1 MiB chunks. Missing or mutated frozen leaves reject. No pretrained or physical GPU qualification.
 
+## Binary checkpoint qualification
+
+Use `--checkpoint RUN.axlc` to save the existing checksummed binary fit
+checkpoint instead of JSON; pass that file to `--resume`, `probe --resume`
+or `score-adapter --checkpoint` with the identical mixed policy. On the
+reduced 32-block fixture, the actual binary checkpoint after step 2 has
+exactly the same decoded parameters, nonzero AdamW moments, signature,
+cursor and selection state as JSON. A fresh binary resume produces the
+same complete decoded step 6 checkpoint and byte-identical selected step 3
+adapter as uninterrupted JSON training. Binary and JSON resumed probes
+and final selected holdout reports are identical (5 active test tokens,
+loss 3.81268310546875). Both input checkpoints and packed base are unchanged.
+Corrupt factor bytes and changed checksum-bound metadata in otherwise
+valid ZIP archives reject, as does a changed resume policy. The binary
+files in this fixture are 47,459 bytes at step 2 and 62,077 at completion,
+compared with 116,820 and 152,892 bytes for JSON. These are observed file
+sizes, not estimates of RAM usage or ZIP byte reproducibility. No
+checkpoint format or runtime change was needed for this qualification.
+[Receipt](../examples/qwen35-text/evidence/mixed-binary-checkpoint-receipt.json).
+
 ## Bounded one-update probe
 
 ```sh
