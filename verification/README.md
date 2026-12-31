@@ -14,3 +14,5 @@ For frozen BF16 packed storage and bounded FP32 projection on a synthetic CPU ma
 For the separate tied embedding and vocabulary-head CPU storage/tiling proof, see [Tied Storage Qualification](../design/Tied_Storage_Qualification.md).
 
 For the complete reduced-width Qwen graph mixed frozen-storage policy (verification only), see [Mixed Storage Qualification](../design/Mixed_Storage_Qualification.md).
+
+The optional [selected-adapter PEFT runtime qualification](../design/Selected_Adapter_PEFT_Qualification.md) uses the pinned `qwen-peft-reference` extra, a tiny mixed-storage base and the public selected-factor export, and an explicit test-only PEFT folder. It requires no external model download.

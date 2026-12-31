@@ -41,7 +41,10 @@ Names follow the explicit imported source mapping; no automatic prefix
 rewriting, PEFT config or architecture mapping for a particular runtime.
 A third-party integration needs to use the manifest's exact scale,
 source layout, module bindings and compatible original base. A container
-reader alone does not verify third-party model execution.
+reader alone does not verify third-party model execution. The separate
+[PEFT runtime qualification](Selected_Adapter_PEFT_Qualification.md) verifies
+explicit mapping and actual local loader execution on a reduced synthetic
+Qwen text model; it does not make this output a directly loadable PEFT folder.
 
 The completed checkpoint's validation selection is reconstructed from
 its checked recipe/history. Training and validation source digests and

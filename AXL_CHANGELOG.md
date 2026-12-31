@@ -35,6 +35,22 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2026-12-31 — 0.45 candidate: qualify selected factors in a real PEFT text-model runtime
+
+**Change.** Independently verify the existing `export-adapter` output through an explicitly constructed test-only PEFT package and actual text-only Qwen reference loader. No language, CLI, artifact schema or runtime changes.
+
+**Syntax.** Existing `axl export-adapter SOURCE --recipe NAME --model BASE.axlw --checkpoint RUN.axlc --adapter ADAPTER.json --mixed-storage POLICY.json --out NEW_DIRECTORY`, followed in the optional local verification fixture by exact named-module mapping and PEFT `from_pretrained`. Optional reference dependency extra: `qwen-peft-reference`.
+
+**Semantics.** Match five exact declared conditional-generation source weights to the text-only model's five named modules, verify source/target shape and actual source/factor digests, reconstruct the selected factor identity, and build a separate temporary PEFT config and names with explicit rank 4/alpha 8/scale 2. Strictly load the original BF16-rounded source shard as FP32 for the reference. Check baseline logits before binding, actual PEFT factor values and target count, enabled full logits and nonzero delta, exact disabled and re-enabled controls, and unchanged 426 frozen tensors/tied output head and original files.
+
+**Pitfall.** The original AXL exchange folder remains **not** automatically loadable by PEFT. The temporary mapping is explicitly for the reduced-width text-only Qwen fixture, not a generic converter or the full conditional-generation wrapper. Fixed synthetic probes are not held-out evaluation; the reserved split is never opened. CPU FP32 peer results do not qualify GPU fit or actual pretrained weights.
+
+**Files.** `tests/test_selected_peft_runtime.py`, optional dependency, reference/verification documentation, design and receipt.
+
+**Verified:** Python 3.12.14 / Torch 2.7.1+cpu / Transformers 5.3.0 / PEFT 0.18.1 / Safetensors 0.8.0 / NumPy 2.5.5. Actual native mixed recipe, selected step 3 of 6, ten factors loaded exactly into five targets. Two fixed probes (14 and 65 token positions; 3,397 logits): maximum baseline error 8.94e-8, enabled error 9.69e-8, delta error 1.45e-7; enabled nonzero change up to 0.05725, disabled and restored enabled logits exact, all 426 base tensors and input files unchanged. Tolerances atol 2e-6/rtol 2e-5. Focused 1/1 in 43.460 s; full offline suite with optional reference dependencies 412 run / 412 passed, zero skips, 1166.839 s, zero audited Python socket attempts. [Receipt](examples/qwen35-text/evidence/selected-peft-runtime-receipt.json).
+
+**UNVERIFIED:** generic PEFT packaging, full pretrained model, physical GPU fit/training, adapted cache/tokenizer parity, full conditional-generation wrapper, independent generalization and GGUF.
+
 ### 2026-12-31 — 0.45 candidate: export checkpoint-selected LoRA factors to Safetensors
 
 **Change.** Export only the completed mixed CPU f32 validation-selected adapter in explicit external linear weight layout. No expression syntax change.
