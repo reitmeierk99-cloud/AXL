@@ -45,9 +45,10 @@ def pinned_file(path, expected, bound):
 
 
 def prepare(peer, pins, reader, map_path, inventory):
-    """Stage only three JSON files within the caller's atomic merged export."""
-    require(isinstance(pins,dict) and set(pins)=={'source_config_sha256',*TOKENIZER_NAMES}
-            and all(isinstance(x,str) and PIN.fullmatch(x) for x in pins.values()),
+    """Stage pinned JSON assets within the caller's atomic merged export."""
+    pin_names={'source_config_sha256',*TOKENIZER_NAMES}
+    require(isinstance(pins,dict) and set(pins) in (pin_names,pin_names|{'stop_policy'})
+            and all(isinstance(pins[x],str) and PIN.fullmatch(pins[x]) for x in pin_names),
             'Expected exact local text asset SHA-256 pins.')
     # Configuration must be a consumed, declared hash-pinned AXL asset,
     # not an arbitrary adjacent file with plausible dimensions.
@@ -128,8 +129,12 @@ def prepare(peer, pins, reader, map_path, inventory):
                     for value in [*special,*extra.values()]),
             'Tokenizer metadata introduces a token absent from the pinned vocabulary.')
     eos=metadata.get('eos_token')
-    require(isinstance(eos,str) and actual_vocab.get(eos)==source_eos,
-            'Tokenizer EOS differs from the checked text configuration.')
+    require(isinstance(eos,str) and eos in actual_vocab,
+            'Tokenizer EOS is absent from the pinned vocabulary.')
+    tokenizer_eos=actual_vocab[eos]
+    if 'stop_policy' not in pins:
+        require(tokenizer_eos==source_eos,
+                'Tokenizer EOS differs from the checked text configuration.')
     for label in ('bos_token','pad_token','unk_token'):
         value=metadata.get(label)
         require(value is None or (isinstance(value,str) and value in actual_vocab),
@@ -137,6 +142,30 @@ def prepare(peer, pins, reader, map_path, inventory):
         if cfg.get(label+'_id') is not None:
             require(actual_vocab.get(value)==cfg[label+'_id'],
                     'Tokenizer special ID differs from the checked configuration.',token=label)
+    # An explicit caller policy is separate from both original EOS identities.
+    # No inferred vendor defaults, unrelated sampling settings or arbitrary
+    # vocabulary IDs are accepted. The two IDs may coincide in other fixtures.
+    policy=None
+    if 'stop_policy' in pins:
+        policy=pins['stop_policy']
+        fields={'format','source_eos_token_id','tokenizer_eos_token_id','pad_token_id','eos_token_ids'}
+        require(isinstance(policy,dict) and set(policy)==fields
+                and policy['format']=='axl-caller-stop-policy-1'
+                and all(type(policy[k]) is int for k in
+                        ('source_eos_token_id','tokenizer_eos_token_id','pad_token_id')),
+                'Expected an exact caller-pinned stop policy.')
+        stops=policy['eos_token_ids']
+        require(isinstance(stops,list) and 1<=len(stops)<=2
+                and all(type(x) is int and x in ids for x in stops)
+                and len(set(stops))==len(stops)
+                and set(stops)=={source_eos,tokenizer_eos}
+                and policy['source_eos_token_id']==source_eos
+                and policy['tokenizer_eos_token_id']==tokenizer_eos
+                and isinstance(metadata.get('pad_token'),str)
+                and policy['pad_token_id']==actual_vocab.get(metadata['pad_token']),
+                'Caller stop policy differs from pinned model/tokenizer identities.')
+        generation={'eos_token_id':stops,'pad_token_id':policy['pad_token_id']}
+        sources['generation_config.json']=(json.dumps(generation,sort_keys=True,indent=2)+'\n').encode('utf-8')
     # Mixed source storage contains F32 adapted matrices. Publish F32 as
     # the intended local consumer dtype rather than silently rounding them.
     config=dict(cfg,architectures=['Qwen3_5ForCausalLM'],dtype='float32')
@@ -149,7 +178,10 @@ def prepare(peer, pins, reader, map_path, inventory):
         with destination.open('rb') as stream:
             files[name]=hashlib.file_digest(stream,'sha256').hexdigest()
         require(files[name]==hashlib.sha256(raw).hexdigest(),'Staged text asset differs.',file=name)
-    return dict(source_config_sha256=pins['source_config_sha256'],files=files,
+    report=dict(source_config_sha256=pins['source_config_sha256'],files=files,
                 tokenizer_vocab_size=len(actual_vocab),tokenizer_max_id=max(ids),
                 model_vocab_size=vocab,output_dtype='float32',
                 tokenizer_semantic_identity_verified=False)
+    if policy is not None:
+        report['stop_policy']=policy
+    return report

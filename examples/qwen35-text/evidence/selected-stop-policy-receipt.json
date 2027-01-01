@@ -1,0 +1,129 @@
+{
+  "actual_pretrained_weights": false,
+  "actual_tied_parameter_identity": true,
+  "assets": {
+    "files": {
+      "config.json": "f0ebd2c62b71db947270f341e9b512ddbc1c85dc6eb07a9117a2b35c8287f827",
+      "generation_config.json": "e317c3681bf1c60cd22f33d0c90e22e7198ec964efc7d019a68504520df1fdb5",
+      "tokenizer.json": "256db2001a4085f8a51d1b8fa2f3ff045b04ebcd39cd3433fc72a518eb29a33e",
+      "tokenizer_config.json": "cf1529aad185f9996b51e3665546f9c8bfa82748a027f0eff0ef5fab6eb93237"
+    },
+    "model_vocab_size": 43,
+    "output_dtype": "float32",
+    "source_config_sha256": "7edf9e3668bbafa4e39c3df6a51232695b95010ab3ba41321d6b2758b8ccf062",
+    "stop_policy": {
+      "eos_token_ids": [
+        3,
+        2
+      ],
+      "format": "axl-caller-stop-policy-1",
+      "pad_token_id": 2,
+      "source_eos_token_id": 2,
+      "tokenizer_eos_token_id": 3
+    },
+    "tokenizer_max_id": 42,
+    "tokenizer_semantic_identity_verified": false,
+    "tokenizer_vocab_size": 43
+  },
+  "cached_and_uncached": {
+    "length": {
+      "finish": "length",
+      "first_stop_index": null,
+      "tokens": [
+        7,
+        8,
+        9,
+        10
+      ]
+    },
+    "text_end": {
+      "finish": "eos",
+      "first_stop_index": 2,
+      "tokens": [
+        7,
+        8,
+        2
+      ]
+    },
+    "turn_end": {
+      "finish": "eos",
+      "first_stop_index": 1,
+      "tokens": [
+        7,
+        3
+      ]
+    }
+  },
+  "device_fit_verified": false,
+  "original_inputs_unchanged": true,
+  "prompt_ids": [
+    7,
+    3,
+    2,
+    18
+  ],
+  "rejected": [
+    "absent",
+    "wrong-source",
+    "wrong-tokenizer",
+    "wrong-pad",
+    "incomplete",
+    "unknown-stop",
+    "duplicate",
+    "boolean",
+    "sampling"
+  ],
+  "scope": "synthetic reduced Qwen dual-stop policy; controlled emitted tokens",
+  "selected_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+  "selected_step": 3,
+  "training_step": 6,
+  "vendor_default": false,
+  "vendor_metadata_preflight": {
+    "actual_tokenizer_class": "Qwen2Tokenizer",
+    "actual_weight_bytes_verified": false,
+    "community_proposal_commit": "c7429d5a8ed57f4a9cfdaf1af76a8943eba0ae97",
+    "community_proposal_url": "https://huggingface.co/Qwen/Qwen3.5-4B/discussions/8",
+    "config_sha256": "ddc63e1c717afa86c865bb5e01313d89d72bb53b97ad4a8a03ba8510c0621670",
+    "existing_mapping_changes": 0,
+    "full_vendor_package_verified": false,
+    "loaded_vocab_size": 248077,
+    "metadata_only_additions": {
+      "248070": "<|audio_start|>",
+      "248071": "<|audio_end|>",
+      "248072": "<tts_pad>",
+      "248073": "<tts_text_bos>",
+      "248074": "<tts_text_eod>",
+      "248075": "<tts_text_bos_single>",
+      "248076": "<|audio_pad|>"
+    },
+    "model": "Qwen/Qwen3.5-4B",
+    "raw_vocab_size": 248070,
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "scope": "raw pinned tokenizer loaded locally, exporter metadata preflight using declared dimensions and published index names only; no verified source tensor bytes",
+    "source_config_eos_id": 248044,
+    "strict_export_validation": "rejected with E-ADAPTER-EXPORT: Tokenizer metadata remaps an added token.",
+    "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+    "tokenizer_config.json": "316230d6a809701f4db5ea8f8fc862bc3a6f3229c937c174e674ff3ca0a64ac8",
+    "tokenizer_eos_id": 248046,
+    "tokenizer_pad_id": 248044,
+    "vendor_generation_config_verified": false
+  },
+  "verification": {
+    "audited_python_socket_attempts": 0,
+    "focused_seconds": 71.802,
+    "focused_tests": 1,
+    "full_passed": 416,
+    "full_seconds": 1754.289,
+    "full_skips": 0,
+    "full_tests": 416,
+    "receipt_reproduced": true,
+    "red_expected_error": "E-ADAPTER-EXPORT: Expected exact local text asset SHA-256 pins.",
+    "red_seconds": 45.395
+  },
+  "versions": {
+    "tokenizers": "0.22.2",
+    "torch": "2.7.1+cpu",
+    "transformers": "5.3.0"
+  },
+  "weight_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217"
+}

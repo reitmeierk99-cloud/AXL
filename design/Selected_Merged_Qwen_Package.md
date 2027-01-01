@@ -70,13 +70,47 @@ dispatch, and does not download a tokenizer or execute custom code. The text con
 metadata are each capped at 1 MiB; tokenizer definition is capped at 32 MiB.
 The result records all staged asset hashes, token vocabulary size and maximum
 ID, and source config pin. It does not assert semantic identity of a
-caller-supplied tokenizer to the original training tokenizer. The original
-full pinned Qwen 4B text configuration uses EOS ID 248044 while its tokenizer
-config names `<|im_end|>` (ID 248046); this deliberately limited package
-rejects that mismatch instead of guessing an EOS policy. A pinned generation
-config and explicit stop-token policy must be qualified separately before
-claiming that exact pretrained text package is usable. No full model is
-downloaded or tested. The source tensor layout is converted from
+caller-supplied tokenizer to the original training tokenizer. The original full pinned Qwen 4B text configuration uses EOS ID
+248044 (`<|endoftext|>`) while its tokenizer config names `<|im_end|>`
+(ID 248046). Without a policy the exporter still rejects that mismatch.
+To explicitly select both verified stop identities, nest this object in
+`local_text_assets` (IDs shown for the pinned *full-size* metadata):
+
+```json
+"stop_policy": {
+  "format": "axl-caller-stop-policy-1",
+  "source_eos_token_id": 248044,
+  "tokenizer_eos_token_id": 248046,
+  "pad_token_id": 248044,
+  "eos_token_ids": [248046, 248044]
+}
+```
+
+The caller supplies all IDs, grounded in the pinned config and tokenizer.
+The unique stop ID set must exactly equal the two EOS identities (one ID if
+they coincide), and pad must match the pinned tokenizer, and source pad if
+specified. Unknown/duplicate/missing IDs and extra settings fail closed.
+Config EOS and both tokenizer files stay unchanged. The exporter generates
+`generation_config.json` containing only the explicitly selected stop IDs and
+pad ID, records its SHA-256 and the caller policy, and does not infer other
+sampling settings. This is not a publisher default: the matching 4B
+[community proposal](https://huggingface.co/Qwen/Qwen3.5-4B/discussions/8)
+was not merged into the pinned revision. Fresh Transformers loading in the
+reduced synthetic test used the staged policy without overriding its stop IDs.
+Controlled emitted tokens tested each stop ID separately and the length cap,
+with both stop IDs already present in the prompt. Cached and uncached outputs
+agreed on generated-only first-stop positions and completion causes. This
+qualifies stopping behavior, not a learned tendency to emit an EOS or batch
+padding behavior.
+
+The actual vendor tokenizer definition has 248,070 token mappings; its
+pinned metadata declares seven additional audio/TTS special tokens. A local
+Transformers 5.3.0 tokenizer-only load added exactly these seven at IDs
+248070–248076 without changing an existing ID. The current strict exporter
+still rejects these metadata additions. Thus the above full-size IDs
+illustrate the caller policy, not a verified complete export of the vendor
+assets. See the stop-policy evidence receipt for the metadata-only diagnostic.
+No full pretrained weights or device execution were downloaded or tested. The source tensor layout is converted from
 `model.language_model.*` to `model.*`, with one physical
 `model.embed_tokens.weight` and no `lm_head.weight`. This is deliberately not
 a general architecture converter or multimodal export. The PEFT option
@@ -93,4 +127,4 @@ local Transformers 5.3.0 load (actual tied parameter identity), and AXL
 reimport. It is not a full pretrained 4B model, quality, GPU, full pretrained tokenizer/cache, or GGUF qualification. A
 separate reduced synthetic text package test exercises the local tokenizer
 and real Transformers cached and uncached greedy generation; see
-`tests/test_selected_local_text_package.py`.
+`tests/test_selected_local_text_package.py`. The explicit dual-stop policy is tested through `tests/test_selected_stop_policy.py`.

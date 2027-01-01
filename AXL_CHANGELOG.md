@@ -35,6 +35,43 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-01 — 0.45 candidate: explicit caller-pinned Qwen stopping policy
+
+**Change.** Optional `local_text_assets.stop_policy` in the existing
+`axl-merged-qwen-text-1` map accepts `format: axl-caller-stop-policy-1`,
+`source_eos_token_id`, `tokenizer_eos_token_id`, `pad_token_id`, and
+`eos_token_ids`. No AXL expression grammar change. See [package details](design/Selected_Merged_Qwen_Package.md).
+
+**Semantics and limits.** Validate the explicit model/tokenizer identities
+against the checked assets; the unique stopping set must equal both EOS IDs
+(one if identical). Pad must match the pinned tokenizer and configured model
+pad if present. Retain original configuration EOS and tokenizer bytes; stage
+only stop and pad settings in a separate `generation_config.json`, hash it
+and record the caller policy. Reject unrelated settings, absent policy with
+mismatched EOS, unknown, duplicate or incomplete IDs and incorrect pins.
+No publisher generation defaults are inferred; the exact 4B community
+proposal is unmerged. The actual vendor metadata still adds seven audio/TTS
+special tokens absent from the raw tokenizer; current strict export rejects
+these. Tokenizer-only local loading of the pinned vendor files found those
+seven additions and no existing mappings changed. This is not a complete
+full-size export, model generation or GPU/quantized runtime qualification.
+
+**Files.** `axl/local_text_assets.py`, `tests/test_selected_stop_policy.py`,
+`examples/qwen35-text/evidence/selected-stop-policy-receipt.json`,
+`design/Selected_Merged_Qwen_Package.md`, `AXL_REFERENCE.md`.
+
+**Verified** — local CPU, Python 3.12.14, Torch 2.7.1+cpu, Transformers 5.3.0
+and Tokenizers 0.22.2. `python -B -m unittest test_selected_stop_policy -v`
+failed first on the missing option (45.395 s), then passed (71.802 s).
+Actual reduced model trained six steps, selected three, loaded local weights
+and the packaged policy without stop/pad overrides. Controlled generated
+IDs `[7,3]`, `[7,8,2]`, and `[7,8,9,10]` stopped at indices 1 and 2
+(EOS) and reached the cap (no EOS); cache and no-cache agreed. Both stop IDs
+also occurred in the prompt. Nine invalid configs failed without publishing.
+Original inputs unchanged. `python -B -m unittest discover -s tests -v`:
+416 passed, zero skips (1754.289 s), identical focused receipt, zero audited
+Python socket attempts. Full vendor weights and device fit remain unverified.
+
 ### 2027-01-01 — 0.45 candidate: pinned local Qwen text assets and generation
 
 **Change.** Optional `local_text_assets` in the `axl-merged-qwen-text-1`
