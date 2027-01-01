@@ -35,6 +35,37 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-01 — 0.45 candidate: public bounded Qwen text merged export
+
+**Change.** Add optional `axl export-adapter ... --merged-qwen-text MAP.json`
+for a completed validation-selected mixed CPU f32 adapter. Map format
+`axl-merged-qwen-text-1` requires exact base inventory digest, all selected
+target paths mapped to matching text module names, and positive
+`tile_rows` and `copy_bytes`. No AXL expression grammar change.
+[Package design and usage](design/Selected_Merged_Qwen_Package.md).
+
+**Semantics and limits.** Merge from the existing checked packed base and
+selected factors, not original external source shards. Retain frozen raw
+BF16/F32 bytes unchanged, emit selected linear projections as F32 with
+bounded out-by-in row tiles, preserve one physical tied embedding.
+Stage and verify descriptor and payload hashes alongside unchanged normal
+factor export. Configuration/tokenizer remain separate; source/checkpoint
+validation, whole-process memory, full pretrained weights, GPU and GGUF
+are not qualified by the bounded merge loop.
+
+**Verified.** Python 3.12.14, torch 2.7.1+cpu, Transformers 5.3.0,
+Safetensors 0.8.0, NumPy 2.5.5. Actual synthetic 32-block mixed training
+selected step 3 of 6; two indexed input shards unavailable during export;
+426 weights, five adapted and 421 unchanged; independent helper and both
+ordinary factor files byte-identical. Real text causal LM fresh load and
+AXL reimport compare 3,397 logits within 8.941e-8 of selected adapter; actual
+tied parameter identity, clean load report, no reserved test read. Reject
+stale inventory, invalid bounds, missing/wrong targets, corrupt packed
+base and existing destination. Initial focused test 1/1, final offline
+full suite 414/414, zero skips (1207.598s), zero audited Python socket
+attempts. No claim of full model fit. [Observed receipt](examples/qwen35-text/evidence/selected-merged-qwen-package-receipt.json).
+
+
 
 ### 2027-01-01 — 0.45 candidate: qualify a bounded selected-Qwen merged checkpoint
 

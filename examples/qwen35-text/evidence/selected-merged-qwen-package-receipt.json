@@ -1,0 +1,102 @@
+{
+  "actual_pretrained_weights": false,
+  "actual_tied_parameter_identity": true,
+  "base_inventory_digest": "3ff2eca018b620b8ba2600240f8c024e299fa304e5743c1a353a4de626eea668",
+  "device_fit_verified": false,
+  "environment": {
+    "numpy": "2.5.5",
+    "safetensors": "0.8.0",
+    "torch": "2.7.1+cpu",
+    "transformers": "5.3.0"
+  },
+  "heldout_unopened": true,
+  "independent_helper_byte_identical": true,
+  "initial_focused_seconds": 70.233,
+  "load_report_clean": true,
+  "merged_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217",
+  "ordinary_export_byte_identical": true,
+  "probes": {
+    "batch": {
+      "axl_reimport_max_abs": 8.940696716308594e-08,
+      "logits": 602,
+      "selected_effect_max_abs": 0.05567587912082672,
+      "tokens": 14,
+      "transformers_max_abs": 8.940696716308594e-08
+    },
+    "chunk_boundary": {
+      "axl_reimport_max_abs": 8.940696716308594e-08,
+      "logits": 2795,
+      "selected_effect_max_abs": 0.057249560952186584,
+      "tokens": 65,
+      "transformers_max_abs": 8.940696716308594e-08
+    }
+  },
+  "public_rejected": [
+    "stale inventory",
+    "zero tile",
+    "missing targets",
+    "wrong target",
+    "oversize copy",
+    "corrupt packed base",
+    "existing output"
+  ],
+  "regression_suite": {
+    "audited_socket_attempts": 0,
+    "passed": 414,
+    "seconds": 1207.598,
+    "skipped": 0,
+    "tests_run": 414
+  },
+  "rejected": [
+    "stale selected identity",
+    "missing embedding",
+    "equal duplicate head",
+    "changed source bytes",
+    "changed factor file",
+    "existing output"
+  ],
+  "scope": "Synthetic reduced-width 32-block Qwen CPU, public packed merge and external reimport",
+  "selected_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+  "selected_step": 3,
+  "source_shards_unavailable_during_merge": true,
+  "source_unchanged": true,
+  "stream": {
+    "adapted_tensors": 5,
+    "adapted_tiles": 109,
+    "alpha": 8.0,
+    "base_content_sha256": "470308f1c62fa81944d39cf84ceeb0a226a5ea962386654e7d677e56cfb87630",
+    "base_inventory_digest": "3ff2eca018b620b8ba2600240f8c024e299fa304e5743c1a353a4de626eea668",
+    "checkpoint_digest": "cfe6f46cc614b98c6a669f29d1d21cbce9bd77f85409115683cc05afe3a97b50",
+    "copy_bytes": 257,
+    "device_fit_verified": false,
+    "directory": "merged",
+    "external_runtime_verified": false,
+    "format": "axl-merged-qwen-text-1",
+    "max_adapted_fp32_elements": 48,
+    "max_adapted_input_bytes": 96,
+    "max_adapted_rows": 3,
+    "max_copy_bytes": 257,
+    "payload_bytes": 222752,
+    "peak_memory_verified": false,
+    "rank": 4,
+    "scale": 2.0,
+    "selected_factors_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+    "selected_step": 3,
+    "sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217",
+    "source_digest": "c104fba1a3a07089c6a3f2938eac449fe10a0ec07b5a09686a6b651e61014c12",
+    "source_shards": 2,
+    "targets": {
+      "p.l0.qkv": "model.layers.0.linear_attn.in_proj_qkv",
+      "p.l3.q": "model.layers.3.self_attn.q_proj",
+      "p.l3.v": "model.layers.3.self_attn.v_proj",
+      "p.l31.q": "model.layers.31.self_attn.q_proj",
+      "p.l31.v": "model.layers.31.self_attn.v_proj"
+    },
+    "tensor_count": 426,
+    "tile_rows": 3,
+    "training_step": 6,
+    "untouched_tensors": 421,
+    "weights": "model.safetensors"
+  },
+  "training_step": 6
+}

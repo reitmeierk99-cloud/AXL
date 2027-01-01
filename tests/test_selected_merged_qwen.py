@@ -1,4 +1,4 @@
-"""Qualification of a bounded merge, not a production exporter or GPU test."""
+"""Public packed bounded merge and independent reference, not a GPU test."""
 import hashlib
 import importlib.util
 import json
@@ -17,6 +17,7 @@ class MergedQwenQualification(unittest.TestCase):
     setUp = fixture.MixedRecipeTests.setUp
     prepare = fixture.MixedRecipeTests.prepare
     build = fixture.MixedRecipeTests.build
+    reject = fixture.MixedRecipeTests.reject
 
     def test_selected_bounded_merge_fresh_loader_and_axl_reimport(self):
         import numpy
@@ -37,6 +38,23 @@ class MergedQwenQualification(unittest.TestCase):
         folder = self.root / "lora-fixture"
         dataset = folder / "dataset.json"
         dataset.write_text(json.dumps(dict(json.loads(dataset.read_text()), test="unopened-test.json")))
+        # Import from two real indexed source shards. The merged exporter must
+        # use only checked packed base bytes, not re-open those external shards.
+        from axl.safeweights import Catalog, write_shard
+        weights = self.root/"mixed.safetensors"
+        original = Catalog(weights, False)
+        groups = [{}, {}]
+        for i, (key, (_, _, desc)) in enumerate(sorted(original.entries.items())):
+            groups[i % 2][key] = (desc["shape"], desc["dtype"], original.raw(key))
+        index = self.root/"model.safetensors.index.json"
+        shards = []
+        for i, group in enumerate(groups):
+            shard = self.root/f"input-{i}.safetensors"
+            write_shard(shard, group)
+            shards.append(shard)
+        index.write_text(json.dumps({"weight_map": {key: shard.name
+            for group, shard in zip(groups, shards) for key in group}}))
+        cli("import-weights", self.src, "--out", self.base)
         trained = self.build("merge")
         adapter, checkpoint = self.root/"merge.json", self.root/"merge.ck"
         state, chosen = load(checkpoint,"axl-fit-1"), load(adapter,"axl-adapter-1")
@@ -55,12 +73,57 @@ class MergedQwenQualification(unittest.TestCase):
         factors = exported/"adapter.safetensors"
         old = {p:hashlib.sha256(p.read_bytes()).hexdigest() for p in
                (self.src,self.base,weights,adapter,checkpoint,dataset,self.policy,factors,
-                exported/"adapter-manifest.json")}
-        merged_dir=self.root/"peer"
-        merged_dir.mkdir()
-        merged=merged_dir/"model.safetensors"
-        report=stream_selected_merge(weights,factors,manifest,inventory,selected_digest,merged,
+                exported/"adapter-manifest.json",index,*shards)}
+        reference=self.root/"reference.safetensors"
+        stream_selected_merge(weights,factors,manifest,inventory,selected_digest,reference,
                                      tile_rows=3,copy_bytes=257)
+        plan=self.root/"merge-map.json"
+        mapping=dict(format="axl-merged-qwen-text-1",base_inventory_digest=digest(inventory),
+            targets={k:"model."+v["base_weight"].removeprefix("model.language_model.").removesuffix(".weight")
+                     for k,v in manifest["targets"].items()},tile_rows=3,copy_bytes=257)
+        plan.write_text(json.dumps(mapping))
+        args=("export-adapter",self.src,"--recipe","adapt","--model",self.base,
+              "--checkpoint",checkpoint,"--adapter",adapter,"--mixed-storage",self.policy,
+              "--merged-qwen-text",plan)
+        merged_package=self.root/"public-merged"
+        for shard in shards:
+            shard.rename(shard.with_suffix(".offline"))
+        try:
+            public=cli(*args,"--out",merged_package)
+        finally:
+            for shard in shards:
+                shard.with_suffix(".offline").rename(shard)
+        merged_dir=merged_package/"merged"
+        merged=merged_dir/"model.safetensors"
+        report=json.loads((merged_package/"merged-manifest.json").read_text())
+        self.assertEqual(public["merged_package"],report)
+        self.assertEqual(report["selected_factors_digest"],selected_digest)
+        self.assertEqual(report["base_inventory_digest"],digest(inventory))
+        self.assertFalse(report["external_runtime_verified"])
+        self.assertFalse(report["device_fit_verified"])
+        self.assertEqual(report["source_shards"],2)
+        self.assertEqual(report["sha256"],hashlib.sha256(merged.read_bytes()).hexdigest())
+        self.assertEqual(merged.read_bytes(),reference.read_bytes())
+        for name in ("adapter.safetensors","adapter-manifest.json"):
+            self.assertEqual((merged_package/name).read_bytes(),(exported/name).read_bytes())
+        wrong=dict(mapping["targets"])
+        first=next(iter(wrong))
+        wrong[first]="model.layers.2.self_attn.q_proj"
+        for change in (dict(base_inventory_digest="0"*64),dict(tile_rows=0),
+                       dict(targets={}),dict(targets=wrong),dict(copy_bytes=9*1024*1024)):
+            plan.write_text(json.dumps(dict(mapping,**change)))
+            self.reject(*args,"--out",self.root/"bad-package",code="E-ADAPTER-EXPORT")
+            self.assertFalse((self.root/"bad-package").exists())
+        plan.write_text(json.dumps(mapping))
+        corrupted_base=self.root/"corrupt.axlw"
+        store=bytearray(self.base.read_bytes())
+        store[16]^=1
+        corrupted_base.write_bytes(store)
+        bad_args=tuple(corrupted_base if item==self.base else item for item in args)
+        self.reject(*bad_args,"--out",self.root/"bad-package",code="E-WEIGHT-STORE")
+        self.assertFalse((self.root/"bad-package").exists())
+        self.reject(*args,"--out",merged_package,code="E-ARTIFACT")
+        self.assertEqual(merged.read_bytes(),reference.read_bytes())
         self.assertEqual(report["tensor_count"],426)
         self.assertEqual(report["adapted_tensors"],5)
         self.assertEqual(report["untouched_tensors"],421)
@@ -174,11 +237,15 @@ class MergedQwenQualification(unittest.TestCase):
         self.assertEqual(output_hash,hashlib.sha256(merged.read_bytes()).hexdigest())
         self.assertEqual(old,{p:hashlib.sha256(p.read_bytes()).hexdigest() for p in old})
         self.assertFalse((folder/"unopened-test.json").exists())
-        print(json.dumps(dict(scope="Synthetic reduced-width 32-block Qwen CPU, streamed merge qualification only",
+        print(json.dumps(dict(scope="Synthetic reduced-width 32-block Qwen CPU, public packed merge and external reimport",
             environment=dict(torch=torch.__version__,transformers=transformers.__version__,
                              safetensors=safetensors.__version__,numpy=numpy.__version__),
             selected_step=3,training_step=6,selected_digest=selected_digest,
             base_inventory_digest=manifest["base_inventory_digest"],stream=report,
             probes=results,merged_sha256=output_hash,rejected=errors,
             actual_tied_parameter_identity=True,load_report_clean=True,source_unchanged=True,
-            heldout_unopened=True,actual_pretrained_weights=False,device_fit_verified=False)))
+            heldout_unopened=True,actual_pretrained_weights=False,device_fit_verified=False,
+            public_rejected=["stale inventory","zero tile","missing targets","wrong target",
+                "oversize copy","corrupt packed base","existing output"],
+            ordinary_export_byte_identical=True,source_shards_unavailable_during_merge=True,
+            independent_helper_byte_identical=True)))

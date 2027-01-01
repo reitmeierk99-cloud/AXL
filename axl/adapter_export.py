@@ -33,33 +33,39 @@ QWEN_TEXT_LINEAR = re.compile(
 )
 
 
-def qwen_text_targets(path, manifest, namespace):
+def qwen_text_targets(path, manifest, namespace, *, merged=False):
     """Accept an explicit, inventory-pinned exact map, never a caller regex."""
-    require(namespace == QWEN_TEXT_NAMESPACE, "PEFT package requires the Qwen text source namespace.")
+    require(namespace == QWEN_TEXT_NAMESPACE, "Package requires the Qwen text source namespace.")
     try:
         with path.open("rb") as stream:
             raw = stream.read(1_000_001)
-        require(len(raw) <= 1_000_000, "PEFT mapping exceeds the metadata limit.")
+        require(len(raw) <= 1_000_000, "Package mapping exceeds the metadata limit.")
         supplied = json.loads(raw, object_pairs_hook=unique)
     except (ValueError, UnicodeError, OSError) as exc:
-        raise Fault("E-ADAPTER-EXPORT", "Cannot read the explicit PEFT mapping JSON.") from exc
+        raise Fault("E-ADAPTER-EXPORT", "Cannot read the explicit package mapping JSON.") from exc
+    fields = {"format","base_inventory_digest","targets"} | ({"tile_rows","copy_bytes"} if merged else set())
     require(isinstance(supplied, dict)
-            and set(supplied) == {"format","base_inventory_digest","targets"}
-            and supplied["format"] == PEFT_QWEN_TEXT_FORMAT
+            and set(supplied) == fields
+            and supplied["format"] == ("axl-merged-qwen-text-1" if merged else PEFT_QWEN_TEXT_FORMAT)
             and supplied["base_inventory_digest"] == manifest["base_inventory_digest"],
-            "PEFT mapping format or base inventory differs.")
+            "Package mapping format or base inventory differs.")
     targets = supplied["targets"]
     require(isinstance(targets, dict) and set(targets) == set(manifest["targets"])
             and targets and all(isinstance(v,str) for v in targets.values()),
-            "PEFT target mapping must list each selected target exactly once.")
+            "Package target mapping must list each selected target exactly once.")
     for path, name in targets.items():
         source = manifest["targets"][path]["base_weight"]
         require(source.startswith(QWEN_TEXT_NAMESPACE) and source.endswith(".weight"),
-                "PEFT target has an incompatible source tensor.", target=path)
+                "Package target has an incompatible source tensor.", target=path)
         module = source[len(QWEN_TEXT_NAMESPACE):-len(".weight")]
         require(QWEN_TEXT_LINEAR.fullmatch(module) is not None and name == "model." + module,
-                "PEFT target does not match the exact Qwen text linear source.", target=path)
-    require(len(set(targets.values())) == len(targets), "PEFT target map is not bijective.")
+                "Package target does not match the exact Qwen text linear source.", target=path)
+    require(len(set(targets.values())) == len(targets), "Package target map is not bijective.")
+    if merged:
+        require(type(supplied["tile_rows"]) is int and 0 < supplied["tile_rows"] <= 4096
+                and type(supplied["copy_bytes"]) is int and 0 < supplied["copy_bytes"] <= 8*1024*1024,
+                "Invalid streaming bounds.")
+        return supplied
     return targets
 
 
@@ -174,7 +180,9 @@ def export_selected(opt,reader,program,torch,env):
         loss_execution=selected.plan.signature,environment=env)
     peft_path = getattr(opt,"peft_qwen_text",None)
     peft_targets = qwen_text_targets(peft_path,manifest,mapping.namespace) if peft_path is not None else None
-    peft_report = None
+    merged_path = getattr(opt,"merged_qwen_text",None)
+    merged_plan = qwen_text_targets(merged_path,manifest,mapping.namespace,merged=True) if merged_path is not None else None
+    peft_report = merged_report = None
     opt.out.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=opt.out.parent) as tmp:
         stage=Path(tmp)/"adapter"
@@ -185,6 +193,9 @@ def export_selected(opt,reader,program,torch,env):
         (stage/"adapter-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n",encoding="utf-8")
         if peft_targets is not None:
             peft_report = package_qwen_text(stage,manifest,rows,peft_targets)
+        if merged_plan is not None:
+            from .merged_export import package
+            merged_report = package(stage,manifest,merged_plan,selected,mapping,torch)
         selected.plan.check_frozen(selected.roots,torch)
         require(bound_base_key(base,selected.roots,torch,logical_dtype=torch.float32)==selected.actual_base,
                 "Frozen base content changed during export.")
@@ -200,4 +211,6 @@ def export_selected(opt,reader,program,torch,env):
         external_runtime_verified=False,device_fit_verified=False)
     if peft_report is not None:
         report["peft_package"]=peft_report
+    if merged_report is not None:
+        report["merged_package"]=merged_report
     return report
