@@ -1,0 +1,66 @@
+{
+  "actual_pretrained_weights": false,
+  "actual_tied_parameter_identity": true,
+  "base_inventory_digest": "fbfcd3af4247669ac6ce61d3da476940def601fbf31dc0cb29aaa6ff0d3ed80e",
+  "device_fit_verified": false,
+  "environment": {
+    "numpy": "2.5.5",
+    "safetensors": "0.8.0",
+    "torch": "2.7.1+cpu",
+    "transformers": "5.3.0"
+  },
+  "heldout_unopened": true,
+  "load_report_clean": true,
+  "merged_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217",
+  "probes": {
+    "batch": {
+      "axl_reimport_max_abs": 8.940696716308594e-08,
+      "logits": 602,
+      "selected_effect_max_abs": 0.05567587912082672,
+      "tokens": 14,
+      "transformers_max_abs": 8.940696716308594e-08
+    },
+    "chunk_boundary": {
+      "axl_reimport_max_abs": 8.940696716308594e-08,
+      "logits": 2795,
+      "selected_effect_max_abs": 0.057249560952186584,
+      "tokens": 65,
+      "transformers_max_abs": 8.940696716308594e-08
+    }
+  },
+  "rejected": [
+    "stale selected identity",
+    "missing embedding",
+    "equal duplicate head",
+    "changed source bytes",
+    "changed factor file",
+    "existing output"
+  ],
+  "scope": "Synthetic reduced-width 32-block Qwen CPU, streamed merge qualification only",
+  "selected_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+  "selected_step": 3,
+  "source_unchanged": true,
+  "stream": {
+    "adapted_tensors": 5,
+    "adapted_tiles": 109,
+    "max_adapted_fp32_elements": 48,
+    "max_adapted_input_bytes": 96,
+    "max_adapted_rows": 3,
+    "max_copy_bytes": 257,
+    "payload_bytes": 222752,
+    "tensor_count": 426,
+    "untouched_tensors": 421
+  },
+  "training_step": 6,
+  "verification": {
+    "audited_python_socket_attempts": 0,
+    "focused_and_suite_receipts_equal": true,
+    "focused_seconds": 50.329,
+    "focused_tests": 1,
+    "python": "3.12.14",
+    "suite_passed": 414,
+    "suite_seconds": 1233.939,
+    "suite_skipped": 0,
+    "suite_tests": 414
+  }
+}

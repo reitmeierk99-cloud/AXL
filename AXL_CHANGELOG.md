@@ -35,6 +35,53 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+
+### 2027-01-01 — 0.45 candidate: qualify a bounded selected-Qwen merged checkpoint
+
+**Change.** Offline reduced-width CPU experiment on the completed
+validation-selected mixed-storage adapter: stream original untouched weight
+bytes and merge five selected F32 LoRA projections in output-row tiles,
+then load the exact single-shard text model directly in Transformers and
+reimport the same bytes through AXL.
+
+**Syntax.** No language/runtime/CLI syntax change. Reproduce with the
+optional pinned qwen-reference environment and
+`python -B -m unittest test_selected_merged_qwen -v` (PYTHONPATH
+`verification:tests:.`). [Experiment design](design/Selected_Merged_Qwen_Qualification.md).
+
+**Semantics.** Bind the independently verified source inventory and
+checkpoint-selected factor digest, preserve BF16/F32 untouched bytes,
+write adapted matrices in FP32, map the text-only namespace explicitly,
+write the physical tied embedding once and no separate output head.
+Fresh unmodified Transformers load must show actual parameter identity
+and clean loading information. AXL reimports the same checkpoint bytes
+with a separate explicitly remapped source. Reject stale selection,
+missing embedding, equal duplicate head, altered source/factors and
+existing output.
+
+**Pitfalls.** This is a private single-shard verification helper, not a
+production export command, arbitrary architecture support, full-model
+allocation budget, actual pretrained Qwen3.5-4B or GPU qualification.
+Read/tile counts are not measured peak process memory. The reference
+loads complete reduced tensors. Keep reserved test selection separate;
+no holdout, tokenizer, cache or GGUF claim.
+
+**Files.** `verification/merged_qwen_gate.py`,
+`tests/test_selected_merged_qwen.py`, design/reference and
+[receipt](examples/qwen35-text/evidence/selected-merged-qwen-receipt.json).
+
+**Verified** — Python 3.12.14, Torch 2.7.1+cpu, Transformers 5.3.0,
+Safetensors 0.8.0 and NumPy 2.5.5, offline optional-reference suite.
+Actual selection step 3/6; 426 tensors, 421 unchanged, five F32
+adapted matrices, 109 tiles of at most three output rows, 257-byte
+maximum untouched copy block. Both AXL reimport and actual Transformers
+load match original selected-adapter logits over 3,397 values (max
+absolute error 8.941e-8; nonzero selected effect 0.05724956). Tied
+parameter identity, six rejection gates, source/checkpoint unchanged,
+reserved test unopened. Focused 1/1 and full 414/414 passed, zero
+skips or audited Python socket attempts.
+
+
 ### 2027-01-01 — 0.45 candidate: export a scoped PEFT Qwen text package
 
 **Change.** The checkpoint-selected exporter can additionally write
