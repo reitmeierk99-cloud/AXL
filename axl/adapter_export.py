@@ -45,7 +45,8 @@ def qwen_text_targets(path, manifest, namespace, *, merged=False):
         raise Fault("E-ADAPTER-EXPORT", "Cannot read the explicit package mapping JSON.") from exc
     fields = {"format","base_inventory_digest","targets"} | ({"tile_rows","copy_bytes"} if merged else set())
     require(isinstance(supplied, dict)
-            and set(supplied) == fields
+            and (set(supplied) == fields or
+                 (merged and set(supplied) == fields | {"local_text_assets"}))
             and supplied["format"] == ("axl-merged-qwen-text-1" if merged else PEFT_QWEN_TEXT_FORMAT)
             and supplied["base_inventory_digest"] == manifest["base_inventory_digest"],
             "Package mapping format or base inventory differs.")
@@ -195,7 +196,8 @@ def export_selected(opt,reader,program,torch,env):
             peft_report = package_qwen_text(stage,manifest,rows,peft_targets)
         if merged_plan is not None:
             from .merged_export import package
-            merged_report = package(stage,manifest,merged_plan,selected,mapping,torch)
+            merged_report = package(stage,manifest,merged_plan,selected,mapping,torch,
+                                    reader=reader,map_path=merged_path)
         selected.plan.check_frozen(selected.roots,torch)
         require(bound_base_key(base,selected.roots,torch,logical_dtype=torch.float32)==selected.actual_base,
                 "Frozen base content changed during export.")

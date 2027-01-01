@@ -35,6 +35,39 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-01 — 0.45 candidate: pinned local Qwen text assets and generation
+
+**Change.** Optional `local_text_assets` in the `axl-merged-qwen-text-1`
+map accepts `source_config_sha256`, `tokenizer.json`, and
+`tokenizer_config.json` SHA-256 pins. Retains normal weight-only export if
+omitted. No AXL expression grammar change. [Usage and limits](design/Selected_Merged_Qwen_Package.md).
+
+**Semantics and limits.** The source config must be a declared, consumed
+pinned AXL asset with supported Qwen3.5 text architecture and matching
+dimensions, tied embedding and layer topology. Stage its text config with
+F32 load dtype and the two pinned adjacent tokenizer JSON files. Verify
+model vocabulary bounds and special token IDs; reject metadata remaps,
+unrecognized tokens, external file paths and custom dispatch. All staged
+file hashes are in the merged manifest. Caller pins do not establish actual
+training-tokenizer semantic identity. Requires optional Tokenizers; never
+fetch model files or run custom code. The original pinned full Qwen config
+and tokenizer declare different EOS IDs (248044 and 248046); this scope
+rejects that mismatch and does not synthesize a stop-token policy.
+
+**Verified.** Python 3.12.14, Torch 2.7.1+cpu, Transformers 5.3.0 and
+Tokenizers 0.22.2. Reduced-width 32-block CPU fixture, selected step 3 of 6;
+public local package loaded directly with AutoTokenizer and text causal LM,
+actual tied embedding identity and all F32 parameters, clean load report.
+Four greedy generated token IDs match repeated AXL selected forward and
+uncached Transformers; 172 compared logits, max cached versus AXL error
+5.9605e-8, versus uncached 6.3330e-8. Six malformed asset cases rejected
+without publication; original inputs unchanged. Test-first red followed
+by successful focused test 1/1 (70.124s); full offline suite 415/415,
+zero skips (1383.225s), zero audited Python socket attempts. Full pretrained
+weights, real training tokenizer identity, GPU, and GGUF are not verified.
+[Observed receipt](examples/qwen35-text/evidence/selected-local-text-package-receipt.json).
+
+
 ### 2027-01-01 — 0.45 candidate: public bounded Qwen text merged export
 
 **Change.** Add optional `axl export-adapter ... --merged-qwen-text MAP.json`

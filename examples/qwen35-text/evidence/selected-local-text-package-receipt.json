@@ -1,0 +1,72 @@
+{
+  "actual_pretrained_weights": false,
+  "actual_tied_parameter_identity": true,
+  "assets": {
+    "files": {
+      "config.json": "f0ebd2c62b71db947270f341e9b512ddbc1c85dc6eb07a9117a2b35c8287f827",
+      "tokenizer.json": "4b7af7985c5ca693f5d19458eaeb1d1f62f9463a2339c6565714e96d73ddaadd",
+      "tokenizer_config.json": "fd9e15f1b613f25706cd7cb6fb1c76aeb6172884095788ab7d4a23aa66016faf"
+    },
+    "model_vocab_size": 43,
+    "output_dtype": "float32",
+    "source_config_sha256": "7edf9e3668bbafa4e39c3df6a51232695b95010ab3ba41321d6b2758b8ccf062",
+    "tokenizer_max_id": 42,
+    "tokenizer_semantic_identity_verified": false,
+    "tokenizer_vocab_size": 43
+  },
+  "cached_vs_axl_max_abs": 5.960464477539063e-08,
+  "cached_vs_uncached_max_abs": 6.332993507385254e-08,
+  "device_fit_verified": false,
+  "full_pinned_qwen_eos_policy": {
+    "eligible_for_this_scope": false,
+    "status": "distinct stop-token policy must be qualified separately",
+    "text_config_eos_id": 248044,
+    "tokenizer_declared_eos_id": 248046,
+    "tokenizer_pad_id": 248044
+  },
+  "generated_ids": [
+    30,
+    30,
+    30,
+    30
+  ],
+  "local_text_load": true,
+  "logits_compared": 172,
+  "original_inputs_unchanged": true,
+  "prompt_ids": [
+    7,
+    18,
+    29,
+    40,
+    8,
+    19,
+    30
+  ],
+  "rejected": [
+    "unbound config digest",
+    "wrong tokenizer digest",
+    "out-of-range token",
+    "custom tokenizer dispatch",
+    "new metadata token",
+    "external tokenizer path"
+  ],
+  "scope": "synthetic reduced Qwen text generation with caller-pinned synthetic tokenizer",
+  "selected_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+  "selected_step": 3,
+  "training_step": 6,
+  "verification": {
+    "audited_python_socket_attempts": 0,
+    "focused_seconds": 70.124,
+    "focused_tests_passed": 1,
+    "reproduced_focused_receipt": true,
+    "suite_seconds": 1383.225,
+    "suite_skips": 0,
+    "suite_tests_passed": 415
+  },
+  "versions": {
+    "tokenizers": "0.22.2",
+    "torch": "2.7.1+cpu",
+    "transformers": "5.3.0"
+  },
+  "weight_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217"
+}

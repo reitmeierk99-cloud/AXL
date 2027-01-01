@@ -21,7 +21,7 @@ OTHER_QWEN_TEXT = re.compile(
 )
 
 
-def package(stage, manifest, plan, selected, mapping, torch):
+def package(stage, manifest, plan, selected, mapping, torch, *, reader, map_path):
     """Keep per-tile workspace bounded; selection verification is separate."""
     base = selected.base
     inventory = base["origin"]["inventory"]
@@ -72,6 +72,10 @@ def package(stage, manifest, plan, selected, mapping, torch):
     require(len(raw_header) <= MAX_HEADER_BYTES,"Merged text header exceeds the supported bound.")
     peer = stage/"merged"
     peer.mkdir()
+    local_assets = None
+    if "local_text_assets" in plan:
+        from .local_text_assets import prepare
+        local_assets = prepare(peer, plan["local_text_assets"], reader, map_path, inventory)
     weights = peer/"model.safetensors"
     copy_bytes, tile_rows = plan["copy_bytes"], plan["tile_rows"]
     report = dict(format=plan["format"],directory="merged",weights=weights.name,
@@ -85,6 +89,8 @@ def package(stage, manifest, plan, selected, mapping, torch):
         rank=manifest["rank"],alpha=manifest["alpha"],scale=manifest["scale"],
         targets=plan["targets"],tile_rows=tile_rows,copy_bytes=copy_bytes,
         external_runtime_verified=False,device_fit_verified=False,peak_memory_verified=False)
+    if local_assets is not None:
+        report["local_text_assets"] = local_assets
     output_hashes = {}
     with weights.open("xb") as dest, torch.no_grad():
         dest.write(struct.pack("<Q",len(raw_header)))

@@ -1,0 +1,155 @@
+"""Opt-in local Qwen3.5 text assets; pin bytes, never fetch or execute code."""
+import hashlib
+import json
+import re
+
+from .adapter_export import QWEN_TEXT_NAMESPACE, require
+from .assets import unique
+from .ir import Fault
+
+MAX_TOKENIZER_BYTES = 32 * 1024 * 1024
+MAX_CONFIG_BYTES = 1024 * 1024
+TOKENIZER_NAMES = ('tokenizer.json', 'tokenizer_config.json')
+PIN = re.compile(r'[0-9a-f]{64}')
+SHAPE_FIELDS = dict(vocab_size='Vocab', hidden_size='Width', intermediate_size='Hidden',
+                    num_attention_heads='Heads', num_key_value_heads='KV', head_dim='Head',
+                    linear_key_head_dim='Key', linear_value_head_dim='Value',
+                    linear_num_key_heads='KH', linear_num_value_heads='VH',
+                    linear_conv_kernel_dim='Kernel')
+
+
+def invalid_constant(value):
+    raise ValueError(value)
+
+
+def unpack(raw):
+    try:
+        value = json.loads(raw, object_pairs_hook=unique,
+                           parse_constant=invalid_constant)
+    except (ValueError, UnicodeError) as exc:
+        raise Fault('E-ADAPTER-EXPORT','Invalid local text asset JSON.') from exc
+    require(isinstance(value,dict),'Local text assets must be JSON objects.')
+    return value
+
+
+def pinned_file(path, expected, bound):
+    try:
+        require(path.is_file() and not path.is_symlink(),'Expected an ordinary local text asset.',file=path.name)
+        with path.open('rb') as stream:
+            raw=stream.read(bound+1)
+    except OSError as exc:
+        raise Fault('E-ADAPTER-EXPORT','Cannot read local text asset.',file=path.name) from exc
+    require(len(raw)<=bound and hashlib.sha256(raw).hexdigest()==expected,
+            'Local text asset exceeds its bound or differs from its explicit digest.',file=path.name)
+    return raw
+
+
+def prepare(peer, pins, reader, map_path, inventory):
+    """Stage only three JSON files within the caller's atomic merged export."""
+    require(isinstance(pins,dict) and set(pins)=={'source_config_sha256',*TOKENIZER_NAMES}
+            and all(isinstance(x,str) and PIN.fullmatch(x) for x in pins.values()),
+            'Expected exact local text asset SHA-256 pins.')
+    # Configuration must be a consumed, declared hash-pinned AXL asset,
+    # not an arbitrary adjacent file with plausible dimensions.
+    candidates=[raw for raw in reader.assets.values()
+                if len(raw)<=MAX_CONFIG_BYTES and hashlib.sha256(raw).hexdigest()==pins['source_config_sha256']]
+    require(len(candidates)==1,'Source config digest is not uniquely bound to the checked AXL source.')
+    outer=unpack(candidates[0])
+    cfg=outer.get('text_config')
+    require(isinstance(cfg,dict) and cfg.get('model_type')=='qwen3_5_text'
+            and cfg.get('tie_word_embeddings') is True and 'auto_map' not in cfg
+            and 'custom_pipelines' not in cfg and 'quantization_config' not in cfg,
+            'Expected a tied, unquantized Qwen3.5 text configuration.')
+    # Scope to the architecture used by the AXL Qwen text declaration;
+    # a matching pin alone is not proof of general graph equivalence.
+    require(all(type(cfg.get(field)) is int and cfg[field]>0 and
+                cfg[field]==reader.constants.get(dim) for field,dim in SHAPE_FIELDS.items()),
+            'Source text config differs from the checked AXL dimensions.')
+    width,vocab=cfg['hidden_size'],cfg['vocab_size']
+    require(inventory[QWEN_TEXT_NAMESPACE+'embed_tokens.weight']['shape']==[vocab,width],
+            'Text vocabulary/width differs from the physical embedding.')
+    layers=cfg.get('layer_types')
+    require(type(cfg.get('num_hidden_layers')) is int and cfg['num_hidden_layers']==32
+            and layers==['linear_attention','linear_attention','linear_attention','full_attention']*8
+            and cfg.get('hidden_act')=='silu' and cfg.get('rms_norm_eps')==1e-6
+            and cfg.get('attention_bias') is False and cfg.get('attention_dropout')==0
+            and cfg.get('attn_output_gate') is True and cfg.get('mlp_only_layers')==[],
+            'Unsupported Qwen text configuration for this declared architecture.')
+    rope=cfg.get('rope_parameters')
+    require(isinstance(rope,dict) and rope.get('rope_type')=='default'
+            and rope.get('rope_theta')==10_000_000 and rope.get('partial_rotary_factor')==0.25
+            and reader.constants.get('Rotary')==cfg['head_dim']//4
+            and cfg['head_dim']%4==0,
+            'Unsupported Qwen text rotary configuration.')
+    for i,kind in enumerate(layers):
+        prefix=QWEN_TEXT_NAMESPACE+f'layers.{i}.'
+        linear=prefix+'linear_attn.in_proj_qkv.weight' in inventory
+        full=prefix+'self_attn.q_proj.weight' in inventory
+        require((linear,full)==(kind=='linear_attention',kind=='full_attention'),
+                'Source layer topology differs from the physical inventory.',layer=i)
+    source_eos=cfg.get('eos_token_id')
+    require(type(source_eos) is int and 0<=source_eos<vocab,
+            'Expected one valid configured EOS ID.')
+    sources={name:pinned_file(map_path.parent/name,pins[name],
+                              MAX_TOKENIZER_BYTES if name=='tokenizer.json' else MAX_CONFIG_BYTES)
+             for name in TOKENIZER_NAMES}
+    definition=unpack(sources['tokenizer.json'])
+    metadata=unpack(sources['tokenizer_config.json'])
+    require('auto_map' not in metadata and 'custom_pipelines' not in metadata
+            and not any(key.endswith(('_file','_path')) for key in metadata)
+            and metadata.get('backend') in (None,'tokenizers')
+            and metadata.get('tokenizer_class') in ('Qwen2Tokenizer','Qwen2TokenizerFast',
+                                                     'TokenizersBackend','PreTrainedTokenizerFast'),
+            'Unsupported custom tokenizer dispatch metadata.')
+    require(isinstance(definition.get('model'),dict)
+            and definition['model'].get('type') in ('BPE','WordLevel'),
+            'Unsupported local tokenizer model type.')
+    try:
+        from tokenizers import Tokenizer
+        tokenizer=Tokenizer.from_str(sources['tokenizer.json'].decode('utf-8'))
+        actual_vocab=tokenizer.get_vocab(with_added_tokens=True)
+    except Exception as exc:
+        raise Fault('E-ADAPTER-EXPORT','Cannot parse local tokenizer; install the qwen-reference extra.') from exc
+    ids=set(actual_vocab.values())
+    require(bool(ids) and len(ids)==len(actual_vocab) and min(ids)>=0 and max(ids)<vocab,
+            'Tokenizer IDs must be unique and fit the model vocabulary.')
+    # Metadata must not inject tokens that were absent from the pinned
+    # definition or remap existing IDs when the consumer loads it.
+    added=metadata.get('added_tokens_decoder',{})
+    require(isinstance(added,dict) and all(
+        re.fullmatch(r'0|[1-9][0-9]*',key) and len(key)<=12
+        and isinstance(value,dict) and isinstance(value.get('content'),str)
+        and actual_vocab.get(value['content'])==int(key)
+        for key,value in added.items()), 'Tokenizer metadata remaps an added token.')
+    special=metadata.get('additional_special_tokens',[])
+    extra=metadata.get('extra_special_tokens',{})
+    require(isinstance(special,list) and isinstance(extra,dict)
+            and all(isinstance(value,str) and value in actual_vocab
+                    for value in [*special,*extra.values()]),
+            'Tokenizer metadata introduces a token absent from the pinned vocabulary.')
+    eos=metadata.get('eos_token')
+    require(isinstance(eos,str) and actual_vocab.get(eos)==source_eos,
+            'Tokenizer EOS differs from the checked text configuration.')
+    for label in ('bos_token','pad_token','unk_token'):
+        value=metadata.get(label)
+        require(value is None or (isinstance(value,str) and value in actual_vocab),
+                'Tokenizer special token is not in the pinned vocabulary.',token=label)
+        if cfg.get(label+'_id') is not None:
+            require(actual_vocab.get(value)==cfg[label+'_id'],
+                    'Tokenizer special ID differs from the checked configuration.',token=label)
+    # Mixed source storage contains F32 adapted matrices. Publish F32 as
+    # the intended local consumer dtype rather than silently rounding them.
+    config=dict(cfg,architectures=['Qwen3_5ForCausalLM'],dtype='float32')
+    sources['config.json']=(json.dumps(config,sort_keys=True,indent=2)+'\n').encode('utf-8')
+    files={}
+    for name,raw in sources.items():
+        destination=peer/name
+        with destination.open('xb') as dest:
+            dest.write(raw)
+        with destination.open('rb') as stream:
+            files[name]=hashlib.file_digest(stream,'sha256').hexdigest()
+        require(files[name]==hashlib.sha256(raw).hexdigest(),'Staged text asset differs.',file=name)
+    return dict(source_config_sha256=pins['source_config_sha256'],files=files,
+                tokenizer_vocab_size=len(actual_vocab),tokenizer_max_id=max(ids),
+                model_vocab_size=vocab,output_dtype='float32',
+                tokenizer_semantic_identity_verified=False)

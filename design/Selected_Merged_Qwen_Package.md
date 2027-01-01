@@ -45,11 +45,38 @@ out-by-in layout. Hash source bytes against provenance, validate and hash the
 staged payload in bounded reads, and recheck the frozen base before
 publication. The destination must be new. No test split is read.
 
-The optional package is **weights only**, not a self-contained pretrained
-model. Supply a separately verified compatible Qwen3.5 text-only config with
-`tie_word_embeddings=true` and exactly matching dimensions, and the original
-compatible tokenizer if using text rather than IDs. Neither is synthesized
-nor downloaded. The source tensor layout is converted from
+Without `local_text_assets`, the optional package remains **weights only**.
+To stage a caller-pinned local text package, add the following optional object
+to the same map:
+
+```json
+"local_text_assets": {
+  "source_config_sha256": "<SHA-256 of the config declared in AXL source>",
+  "tokenizer.json": "<SHA-256>",
+  "tokenizer_config.json": "<SHA-256>"
+}
+```
+
+Place the two ordinary tokenizer JSON files beside the map. The configuration
+must already be a hash-pinned asset consumed by the checked AXL source; its
+text section, declared dimensions, layer pattern, tied embedding, and selected
+architecture invariants are checked. The staged `config.json` describes the
+text-only causal LM, with F32 load dtype to avoid silently rounding adapted
+F32 projections. The two tokenizer files are copied byte-for-byte from their
+pins. This opt-in requires the local optional `qwen-reference` dependencies,
+validates the vocabulary bounds and special token identities, rejects
+metadata that introduces/remaps tokens or names external files/custom
+dispatch, and does not download a tokenizer or execute custom code. The text config and tokenizer
+metadata are each capped at 1 MiB; tokenizer definition is capped at 32 MiB.
+The result records all staged asset hashes, token vocabulary size and maximum
+ID, and source config pin. It does not assert semantic identity of a
+caller-supplied tokenizer to the original training tokenizer. The original
+full pinned Qwen 4B text configuration uses EOS ID 248044 while its tokenizer
+config names `<|im_end|>` (ID 248046); this deliberately limited package
+rejects that mismatch instead of guessing an EOS policy. A pinned generation
+config and explicit stop-token policy must be qualified separately before
+claiming that exact pretrained text package is usable. No full model is
+downloaded or tested. The source tensor layout is converted from
 `model.language_model.*` to `model.*`, with one physical
 `model.embed_tokens.weight` and no `lm_head.weight`. This is deliberately not
 a general architecture converter or multimodal export. The PEFT option
@@ -63,5 +90,7 @@ verification false. A synthetic test qualifies the public command with a
 packed base imported from two original shards, those shards unavailable
 during merging, exact equivalence to the independent merge helper, a fresh
 local Transformers 5.3.0 load (actual tied parameter identity), and AXL
-reimport. It is not a full pretrained 4B model, quality, GPU, tokenizer,
-cache, or GGUF qualification.
+reimport. It is not a full pretrained 4B model, quality, GPU, full pretrained tokenizer/cache, or GGUF qualification. A
+separate reduced synthetic text package test exercises the local tokenizer
+and real Transformers cached and uncached greedy generation; see
+`tests/test_selected_local_text_package.py`.
