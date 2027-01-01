@@ -44,7 +44,7 @@ source layout, module bindings and compatible original base. A container
 reader alone does not verify third-party model execution. The separate
 [PEFT runtime qualification](Selected_Adapter_PEFT_Qualification.md) verifies
 explicit mapping and actual local loader execution on a reduced synthetic
-Qwen text model; it does not make this output a directly loadable PEFT folder.
+Qwen text model; it does not make this ordinary output a directly loadable PEFT folder. For a compatible text-only base, the optional [scoped PEFT package](Selected_Adapter_PEFT_Package.md) writes a separate peer directory without changing this format.
 
 The completed checkpoint's validation selection is reconstructed from
 its checked recipe/history. Training and validation source digests and

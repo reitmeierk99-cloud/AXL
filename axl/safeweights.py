@@ -123,8 +123,13 @@ class Catalog:
         return value.reshape(row["shape"]),info
 
 
-def write_shard(path,rows):
+def write_shard(path,rows,*,metadata=None):
     header = {}
+    if metadata is not None:
+        check(isinstance(metadata,dict) and all(isinstance(k,str) and isinstance(v,str) for k,v in metadata.items()),
+              "Invalid Safetensors metadata.")
+        check("__metadata__" not in rows,"Reserved Safetensors tensor key.")
+        header["__metadata__"] = metadata
     offset = 0
     from .weight_store import PackedTensor,DEFAULT_BUFFER
     for key,(shape,dtype,raw) in rows.items():

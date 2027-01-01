@@ -35,6 +35,45 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-01 — 0.45 candidate: export a scoped PEFT Qwen text package
+
+**Change.** The checkpoint-selected exporter can additionally write
+a PEFT-native directory for the explicit Qwen3.5 text-only linear map,
+without changing the ordinary factor exchange.
+
+**Syntax.** `axl export-adapter SOURCE --recipe NAME --model BASE.axlw --checkpoint RUN.axlc --adapter ADAPTER.json --mixed-storage POLICY.json --peft-qwen-text MAP.json --out NEW_DIRECTORY`.
+The map uses `axl-peft-qwen-text-1`, the verified base inventory SHA-256
+digest and all selected canonical matrix-to-module names. See
+[package design](design/Selected_Adapter_PEFT_Package.md).
+
+**Semantics.** Bind the exact trusted checkpoint-selected factors, verify
+source namespace, explicit linear map and base inventory, retain the
+original artifact, produce a separately hashed PEFT factor/config pair
+and provenance manifest. Generate an escaped exact-match expression
+instead of a suffix-matching list. Stage, reread, and publish together.
+
+**Pitfalls.** A compatible original text model and independent base
+verification are required. The exporter never fetches a base or verifies
+the individual exported package in an external runtime, and PEFT does
+not automatically enforce the AXL sidecar. No full pretrained weights,
+GPU fit, cache or tokenizer parity, merged base, GGUF, or universal
+architecture support is claimed.
+
+**Files.** `axl/adapter_export.py`, `axl/cli.py`, `axl/safeweights.py`,
+`tests/test_selected_peft_runtime.py`, capability/reference and design/receipt.
+
+**Verified** — Python 3.12.14, Torch 2.7.1+cpu, Transformers 5.3.0,
+PEFT 0.18.1, Safetensors 0.8.0, NumPy 2.5.5; offline full suite
+413/413 passed, no skips or audited socket attempts. Actual public CLI
+exports step 3 of 6 from reduced synthetic 32-block training; PEFT loads
+exactly five intended layers and ten factors, preserving all 426 base
+tensors and original export bytes. All 3,397 checked logits and nonzero
+adapted deltas match within tolerance (maximum absolute delta error
+1.453e-7); adapter toggling restores exact outputs. Same-shaped swaps,
+shadow suffix, wrong separators, stale inventory and existing output
+are rejected or excluded as appropriate. Reserved test file unopened.
+[Receipt](examples/qwen35-text/evidence/selected-peft-package-receipt.json).
+
 ### 2026-12-31 — 0.45 candidate: qualify selected factors in a real PEFT text-model runtime
 
 **Change.** Independently verify the existing `export-adapter` output through an explicitly constructed test-only PEFT package and actual text-only Qwen reference loader. No language, CLI, artifact schema or runtime changes.

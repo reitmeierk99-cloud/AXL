@@ -4,9 +4,11 @@ import ctypes
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from tempfile import TemporaryDirectory
 
+from .assets import unique
 from .cli import digest
 from .ir import Fault
 from .safeweights import Catalog, write_shard
@@ -17,6 +19,103 @@ from .weight_store import bound_base_key
 def require(condition,message,**details):
     if not condition:
         raise Fault("E-ADAPTER-EXPORT",message,**details)
+
+
+PEFT_QWEN_TEXT_FORMAT = "axl-peft-qwen-text-1"
+QWEN_TEXT_NAMESPACE = "model.language_model."
+# Scope to known ordinary linear modules of the Qwen3.5 text architecture.
+# This is not a shape-based mapping for arbitrary peer architectures.
+QWEN_TEXT_LINEAR = re.compile(
+    r"layers\.(?:0|[1-9][0-9]*)\.(?:"
+    r"linear_attn\.(?:in_proj_qkv|in_proj_z|in_proj_a|in_proj_b|out_proj)|"
+    r"self_attn\.(?:q_proj|k_proj|v_proj|o_proj)|"
+    r"mlp\.(?:gate_proj|up_proj|down_proj))"
+)
+
+
+def qwen_text_targets(path, manifest, namespace):
+    """Accept an explicit, inventory-pinned exact map, never a caller regex."""
+    require(namespace == QWEN_TEXT_NAMESPACE, "PEFT package requires the Qwen text source namespace.")
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(1_000_001)
+        require(len(raw) <= 1_000_000, "PEFT mapping exceeds the metadata limit.")
+        supplied = json.loads(raw, object_pairs_hook=unique)
+    except (ValueError, UnicodeError, OSError) as exc:
+        raise Fault("E-ADAPTER-EXPORT", "Cannot read the explicit PEFT mapping JSON.") from exc
+    require(isinstance(supplied, dict)
+            and set(supplied) == {"format","base_inventory_digest","targets"}
+            and supplied["format"] == PEFT_QWEN_TEXT_FORMAT
+            and supplied["base_inventory_digest"] == manifest["base_inventory_digest"],
+            "PEFT mapping format or base inventory differs.")
+    targets = supplied["targets"]
+    require(isinstance(targets, dict) and set(targets) == set(manifest["targets"])
+            and targets and all(isinstance(v,str) for v in targets.values()),
+            "PEFT target mapping must list each selected target exactly once.")
+    for path, name in targets.items():
+        source = manifest["targets"][path]["base_weight"]
+        require(source.startswith(QWEN_TEXT_NAMESPACE) and source.endswith(".weight"),
+                "PEFT target has an incompatible source tensor.", target=path)
+        module = source[len(QWEN_TEXT_NAMESPACE):-len(".weight")]
+        require(QWEN_TEXT_LINEAR.fullmatch(module) is not None and name == "model." + module,
+                "PEFT target does not match the exact Qwen text linear source.", target=path)
+    require(len(set(targets.values())) == len(targets), "PEFT target map is not bijective.")
+    return targets
+
+
+def readback_rows(weights, rows):
+    loaded=Catalog(weights,False)
+    require(set(loaded.entries)==set(rows),"Reloaded factor keys differ.")
+    for key,(shape,dtype,raw) in rows.items():
+        _,_,desc=loaded.entries[key]
+        require(desc["shape"]==shape and desc["dtype"]==dtype and loaded.raw(key)==raw,
+                "Reloaded factor bytes differ.",key=key)
+    with weights.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+
+def package_qwen_text(stage, manifest, rows, targets):
+    """Write optional PEFT-native layout within the same atomic export."""
+    peer = stage / "peft"
+    peer.mkdir()
+    # PEFT 0.18.1 treats target lists as exact OR suffix matches. Generate
+    # an exact-pattern string from verified names; never trust input regex.
+    exact = "(?:" + "|".join(re.escape(name) for name in sorted(targets.values())) + ")"
+    config = dict(peft_type="LORA",task_type="CAUSAL_LM",inference_mode=True,
+                  base_model_name_or_path=None,revision=None,r=manifest["rank"],
+                  lora_alpha=manifest["alpha"],lora_dropout=0.0,bias="none",
+                  fan_in_fan_out=False,use_rslora=False,use_dora=False,target_modules=exact)
+    packed = {}
+    for path,name in sorted(targets.items()):
+        for factor in ("A","B"):
+            key = "base_model.model."+name+".lora_"+factor+".weight"
+            require(key not in packed,"Duplicate PEFT factor key.",key=key)
+            packed[key] = rows[manifest["targets"][path][factor]["key"]]
+    require(len(packed) == len(rows), "PEFT factors differ from the selected export.")
+    weights = peer / "adapter_model.safetensors"
+    write_shard(weights,packed,metadata={"format":"pt"})
+    config_path = peer / "adapter_config.json"
+    config_path.write_text(json.dumps(config,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+    require(json.loads(config_path.read_text(encoding="utf-8"))==config,
+            "Reloaded PEFT configuration differs.")
+    with config_path.open("rb") as f:
+        config_hash = hashlib.file_digest(f,"sha256").hexdigest()
+    report=dict(format=PEFT_QWEN_TEXT_FORMAT,directory="peft",
+                reference_versions={"transformers":"5.3.0","peft":"0.18.1"},
+                scope="Qwen3.5 text-only exact linear mappings; compatible base required",
+                files={"adapter_config.json":config_hash,
+                       "adapter_model.safetensors":readback_rows(weights,packed)},
+                original_factor_file_sha256=manifest["sha256"],targets=targets,
+                source_digest=manifest["source_digest"],
+                base_content_sha256=manifest["base_content_sha256"],
+                base_inventory_digest=manifest["base_inventory_digest"],
+                selected_factors_digest=manifest["selected_factors_digest"],
+                checkpoint_digest=manifest["checkpoint_digest"],
+                selected_step=manifest["selected_step"],training_step=manifest["training_step"],
+                rank=manifest["rank"],alpha=manifest["alpha"],scale=manifest["scale"],
+                external_runtime_verified=False,device_fit_verified=False)
+    (stage/"peft-manifest.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+    return report
 
 
 def export_selected(opt,reader,program,torch,env):
@@ -73,31 +172,32 @@ def export_selected(opt,reader,program,torch,env):
         selected_factors_digest=digest(selected.choice.weights),selected_step=selected.choice.best["step"],
         training_step=selected.step,training_digest=selected.td,validation_digest=selected.vd,
         loss_execution=selected.plan.signature,environment=env)
+    peft_path = getattr(opt,"peft_qwen_text",None)
+    peft_targets = qwen_text_targets(peft_path,manifest,mapping.namespace) if peft_path is not None else None
+    peft_report = None
     opt.out.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=opt.out.parent) as tmp:
         stage=Path(tmp)/"adapter"
         stage.mkdir()
         weights=stage/"adapter.safetensors"
         write_shard(weights,rows)
-        loaded=Catalog(weights,False)
-        require(set(loaded.entries)==set(rows),"Reloaded factor keys differ.")
-        for key,(shape,dtype,raw) in rows.items():
-            _,_,desc=loaded.entries[key]
-            require(desc["shape"]==shape and desc["dtype"]==dtype and loaded.raw(key)==raw,
-                    "Reloaded factor bytes differ.",key=key)
-        with weights.open("rb") as f:
-            manifest["sha256"]=hashlib.file_digest(f,"sha256").hexdigest()
+        manifest["sha256"]=readback_rows(weights,rows)
         (stage/"adapter-manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n",encoding="utf-8")
+        if peft_targets is not None:
+            peft_report = package_qwen_text(stage,manifest,rows,peft_targets)
         selected.plan.check_frozen(selected.roots,torch)
         require(bound_base_key(base,selected.roots,torch,logical_dtype=torch.float32)==selected.actual_base,
                 "Frozen base content changed during export.")
         if opt.out.exists() or opt.out.is_symlink():
             raise Fault("E-ARTIFACT","Choose a new output directory for the selected adapter.")
         stage.rename(opt.out)
-    return dict(status="exported",out=str(opt.out),format=manifest["format"],
+    report = dict(status="exported",out=str(opt.out),format=manifest["format"],
         tensors=len(rows),factor_payload_bytes=sum(len(row[2]) for row in rows.values()),
         sha256=manifest["sha256"],base_content_sha256=selected.actual_base,
         selected_factors_digest=manifest["selected_factors_digest"],selected_step=manifest["selected_step"],
         training_step=selected.step,checkpoint_digest=manifest["checkpoint_digest"],
         base_inventory_digest=manifest["base_inventory_digest"],frozen_unchanged=True,
         external_runtime_verified=False,device_fit_verified=False)
+    if peft_report is not None:
+        report["peft_package"]=peft_report
+    return report

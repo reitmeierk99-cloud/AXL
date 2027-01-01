@@ -1,5 +1,7 @@
 # Selected LoRA factors: independent Qwen text-model runtime qualification
 
+Historical verification step, before the optional [scoped public PEFT package](Selected_Adapter_PEFT_Package.md). The original receipt remains historical; the current test now exercises the public packaging path.
+
 This is a **verification fixture**, not a production exporter to a PEFT folder.
 The existing public `axl export-adapter` command and manifest are unchanged.
 It is not a demonstration of loading the actual pretrained 4B weights or of

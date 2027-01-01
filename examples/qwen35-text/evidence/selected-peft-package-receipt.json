@@ -1,0 +1,71 @@
+{
+  "actual_pretrained_weights": false,
+  "artifact_inputs_unchanged": true,
+  "atol": 2e-06,
+  "base_inventory_digest": "fbfcd3af4247669ac6ce61d3da476940def601fbf31dc0cb29aaa6ff0d3ed80e",
+  "base_unchanged": true,
+  "cache_and_tokenizer_not_qualified": true,
+  "config_and_factor_files_hash_verified": true,
+  "device_fit_verified": false,
+  "environment": {
+    "numpy": "2.5.5",
+    "peft": "0.18.1",
+    "safetensors": "0.8.0",
+    "torch": "2.7.1+cpu",
+    "transformers": "5.3.0"
+  },
+  "exact_literal_targets": true,
+  "exact_loaded_factors": 10,
+  "exact_target_count": 5,
+  "existing_output_preserved": true,
+  "full_suite": {
+    "optional_skipped": 0,
+    "passed": 413,
+    "python_socket_attempt_bytes": 0,
+    "seconds": 1199.141,
+    "tests": 413
+  },
+  "heldout_unopened": true,
+  "original_factor_export_byte_identical": true,
+  "public_peft_package": true,
+  "python": "3.12.14",
+  "red_cli_reason": "E-USAGE: unrecognized arguments --peft-qwen-text",
+  "results": {
+    "batch": {
+      "baseline_max_abs": 5.960464477539063e-08,
+      "delta_max_abs": 1.043081283569336e-07,
+      "disabled_exact": true,
+      "enabled_delta_max_abs": 0.05567582696676254,
+      "enabled_max_abs": 8.195638656616211e-08,
+      "logits": 602,
+      "reenabled_exact": true,
+      "tokens": 14
+    },
+    "chunk_boundary": {
+      "baseline_max_abs": 8.940696716308594e-08,
+      "delta_max_abs": 1.4528632164001465e-07,
+      "disabled_exact": true,
+      "enabled_delta_max_abs": 0.057249560952186584,
+      "enabled_max_abs": 9.685754776000977e-08,
+      "logits": 2795,
+      "reenabled_exact": true,
+      "tokens": 65
+    }
+  },
+  "rtol": 2e-05,
+  "scope": "Reduced-width synthetic 32-block Qwen CPU, actual Transformers and PEFT local loader",
+  "selected_digest": "1b597e46bf7d6f7605df2bfa0b402b0d7a8f69c10d1f50ac7c34366d82b699e9",
+  "selected_step": 3,
+  "shadow_excluded": true,
+  "source_commit": "b4d5a2065e661b8c308dc86329d69bea02b025ac",
+  "stale_map_rejected": true,
+  "target_map": {
+    "p.l0.qkv": "model.layers.0.linear_attn.in_proj_qkv",
+    "p.l3.q": "model.layers.3.self_attn.q_proj",
+    "p.l3.v": "model.layers.3.self_attn.v_proj",
+    "p.l31.q": "model.layers.31.self_attn.q_proj",
+    "p.l31.v": "model.layers.31.self_attn.v_proj"
+  },
+  "training_step": 6,
+  "unchanged_base_tensors": 426
+}

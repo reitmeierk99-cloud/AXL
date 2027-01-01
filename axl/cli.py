@@ -236,6 +236,7 @@ def options(argv):
     portable_adapter.add_argument("--checkpoint",type=Path,required=True)
     portable_adapter.add_argument("--adapter",type=Path,required=True)
     portable_adapter.add_argument("--mixed-storage",type=Path,required=True)
+    portable_adapter.add_argument("--peft-qwen-text",type=Path,help="Optional explicit inventory-pinned Qwen3.5 text-only PEFT target map JSON")
     portable_adapter.add_argument("--out",type=Path,required=True)
     portable_adapter.set_defaults(bounded_loss_rows=None,bounded_eval_examples=None)
     plan = actions.add_parser("plan",help="resolve the training schedule without performing an update")
@@ -388,7 +389,9 @@ def command(opt):
                                       "device_fit_verified":False},
                     selected_adapter_export={"command":"export-adapter","backend":"torch-cpu","precision":"f32",
                         "format":"axl-selected-lora-safetensors-1","scope":"completed mixed checkpoint-selected LoRA, exact packed base and transposed linear weight mappings",
-                        "external_runtime_verified":False,"device_fit_verified":False},
+                        "external_runtime_verified":False,"device_fit_verified":False,
+                        "optional_peft_qwen_text":{"flag":"--peft-qwen-text","format":"axl-peft-qwen-text-1",
+                            "scope":"explicit exact Qwen text linear map pinned to base inventory; compatible original base required"}},
                     mixed_storage={"command":"build","commands":["build","probe","score-adapter","export-adapter"],"flag":"--mixed-storage","policy":"axl-mixed-storage-1",
                                    "backend":"torch-cpu","precision":"f32","scope":"explicit proven frozen BF16 packed-base adapter; bounded loss, epoch evaluation, one-update probe and checkpoint-selected test scoring",
                                    "probe_supported":True,"holdout_supported":True,"device_fit_verified":False},
