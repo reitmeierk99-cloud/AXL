@@ -1,0 +1,53 @@
+{
+  "actual_pretrained_weights": false,
+  "caller_additions": {
+    "format": "axl-tokenizer-metadata-additions-1",
+    "tokens": [
+      {
+        "content": "<audio>",
+        "id": 41,
+        "lstrip": false,
+        "normalized": false,
+        "rstrip": false,
+        "single_word": false,
+        "special": true
+      },
+      {
+        "content": "<tts>",
+        "id": 42,
+        "lstrip": false,
+        "normalized": false,
+        "rstrip": false,
+        "single_word": false,
+        "special": true
+      }
+    ]
+  },
+  "consumer_vocab_size": 43,
+  "decoder_flags_equal": true,
+  "device_fit_verified": false,
+  "exact_raw_id_preservation": true,
+  "isolated_and_in_text_probes": true,
+  "original_inputs_unchanged": true,
+  "raw_vocab_size": 41,
+  "rejected": [
+    "absent",
+    "unlisted",
+    "wrong-id",
+    "wrong-name",
+    "wrong-flag",
+    "boolean-id",
+    "duplicate",
+    "outside-model",
+    "unknown-field",
+    "gap",
+    "ordinary",
+    "remap",
+    "ghost-role"
+  ],
+  "scope": "synthetic reduced Qwen local tokenizer addition policy; actual tokenizer consumer",
+  "tokenizer_version": "0.22.2",
+  "transformers_version": "5.3.0",
+  "weight_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217",
+  "whole_vocab_equal": true
+}

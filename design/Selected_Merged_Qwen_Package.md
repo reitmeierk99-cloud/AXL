@@ -65,8 +65,9 @@ text-only causal LM, with F32 load dtype to avoid silently rounding adapted
 F32 projections. The two tokenizer files are copied byte-for-byte from their
 pins. This opt-in requires the local optional `qwen-reference` dependencies,
 validates the vocabulary bounds and special token identities, rejects
-metadata that introduces/remaps tokens or names external files/custom
-dispatch, and does not download a tokenizer or execute custom code. The text config and tokenizer
+metadata that introduces/remaps tokens by default or names external files/custom
+dispatch, and does not download a tokenizer or execute custom code. Explicit
+metadata-only additions are described below. The text config and tokenizer
 metadata are each capped at 1 MiB; tokenizer definition is capped at 32 MiB.
 The result records all staged asset hashes, token vocabulary size and maximum
 ID, and source config pin. It does not assert semantic identity of a
@@ -104,12 +105,63 @@ qualifies stopping behavior, not a learned tendency to emit an EOS or batch
 padding behavior.
 
 The actual vendor tokenizer definition has 248,070 token mappings; its
-pinned metadata declares seven additional audio/TTS special tokens. A local
-Transformers 5.3.0 tokenizer-only load added exactly these seven at IDs
-248070–248076 without changing an existing ID. The current strict exporter
-still rejects these metadata additions. Thus the above full-size IDs
-illustrate the caller policy, not a verified complete export of the vendor
-assets. See the stop-policy evidence receipt for the metadata-only diagnostic.
+pinned metadata declares seven additional audio/TTS special tokens. The
+exporter rejects any such extension by default. For an explicit caller-pinned
+extension, add `tokenizer_metadata_additions` to `local_text_assets`:
+
+```json
+"tokenizer_metadata_additions": {
+  "format": "axl-tokenizer-metadata-additions-1",
+  "tokens": [
+    {"id": 248070, "content": "<|audio_start|>", "special": true,
+     "normalized": false, "single_word": false, "lstrip": false, "rstrip": false}
+  ]
+}
+```
+
+This example shows the shape of a row, not a complete full-size policy. The
+caller must supply **every** metadata-only row in ascending contiguous ID
+order after a dense raw vocabulary, with exact matching content and flags.
+Unused model embedding IDs are not themselves tokenizer tokens. A gap,
+remapping, ordinary token, duplicate, wrong flags or out-of-range addition
+fails closed. `tokenizer_vocab_size` and `tokenizer_max_id` describe the
+expected loaded mapping, `raw_tokenizer_vocab_size` the original definition,
+and the exact policy remains in the manifest. Both pinned JSON files remain
+byte-identical. No arbitrary tokenizer or model code is executed by export.
+The synthetic public-CLI test verifies exact mapping and special-token
+behavior with a real offline consumer. See the separate published-assets
+metadata qualification below; caller-controlled stop policy remains separate.
+
+### Published tokenizer assets: explicit consumer required
+
+`verification/qwen_tokenizer_metadata_gate.py PATH_TO_ASSETS` requires the
+exact pinned three publisher files (`tokenizer.json`, `tokenizer_config.json`,
+`chat_template.jinja`, revision `851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a`);
+the checked-in AXL config and index are used for **declared** dimensions and
+inventory names, not read weight bytes. The seven exact rows, file digests,
+and observed outcomes appear in the [published-tokenizer receipt](../examples/qwen35-text/evidence/pinned-tokenizer-metadata-receipt.json).
+The publisher sidecar and embedded template are byte-identical, so no extra
+sidecar is needed in the staged package for this pinned revision.
+
+**Do not assume ordinary `AutoTokenizer.from_pretrained` on the text-only
+package preserves the publisher tokenizer.** In the pinned Transformers
+5.3.0 runtime, the original outer `qwen3_5` config and metadata dispatch to
+`TokenizersBackend`; the staged `qwen3_5_text` config dispatches to
+`Qwen2Tokenizer`. Although IDs match, the latter changes the pre-tokenizer
+regex and decoder, with observed differences on Devanagari and Arabic text.
+The explicitly selected built-in `TokenizersBackend.from_pretrained` on the
+staged assets, with local files only, instead reproduces the entire actual
+publisher backend definition, all 248,077 token mappings, seven new decoder
+flags, isolated and in-text tokens, eleven multilingual/whitespace probes,
+and four chat-template rendering/token-ID probes. The generic Transformers
+Mistral regex warning was observed on staged loads; no regex override was
+applied. Explicit loader parity is **not** default AutoTokenizer parity or
+an assertion that any arbitrary tokenizer is compatible. The runtime report
+continues to mark tokenizer semantic identity unverified. Do not silently
+rewrite the pinned metadata or enable the Mistral patch to suppress warnings.
+A separate explicit derived consumer-dispatch policy with provenance and
+fresh default-consumer checks is needed before claiming default load parity.
+
 No full pretrained weights or device execution were downloaded or tested. The source tensor layout is converted from
 `model.language_model.*` to `model.*`, with one physical
 `model.embed_tokens.weight` and no `lm_head.weight`. This is deliberately not

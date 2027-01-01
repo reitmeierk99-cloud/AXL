@@ -35,6 +35,44 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-01 — 0.45 candidate: explicit metadata-only tokenizer extension
+
+**Change.** Optional `local_text_assets.tokenizer_metadata_additions` in the
+`axl-merged-qwen-text-1` map accepts `format: axl-tokenizer-metadata-additions-1`
+and `tokens` containing each ordered `id`, `content`, `special: true`,
+`normalized: false`, `single_word: false`, `lstrip: false`, `rstrip: false`.
+No AXL grammar change. See [package details](design/Selected_Merged_Qwen_Package.md).
+
+**Semantics and limits.** Preserve every raw vocabulary ID and both pinned
+JSON file bytes; accept only exact, contiguous, unique special-token rows
+that match the pinned metadata, follow a dense raw vocabulary, and fit the
+model embedding. Default continues to reject additions. Report expected
+consumer mapping count and raw count separately; do not assert a consumer's
+semantic identity from the pins. Published Qwen3.5-4B metadata adds seven
+special entries, but its original outer config selects a different
+Transformers tokenizer class than the staged text-only config. Explicit
+built-in `TokenizersBackend` parity, not default AutoTokenizer parity, was
+qualified. Do not silently change the tokenizer config, apply an unrelated
+regex fix, or infer audio/vision generation support.
+
+**Files.** `axl/local_text_assets.py`, `tests/test_selected_tokenizer_additions.py`,
+`verification/qwen_tokenizer_metadata_gate.py`, evidence receipts for the
+synthetic selected export and published tokenizer metadata, reference and
+package design.
+
+**Verified** — focused offline reduced mixed CPU model public export and
+actual tokenizer load, 41 → 43 mappings, 13 malformed requests rejected,
+original inputs intact. Full `python -m unittest discover -s tests -v`
+passed 417/417, no skips, with pinned optional CPU reference dependencies
+(1514.153 s); focused receipt exactly reproduced. No audited Python socket
+attempts. Separate pinned publisher metadata-only experiment
+with Transformers 5.3.0 / Tokenizers 0.22.2: 248,070 → 248,077 mappings,
+zero remaps, exact explicit staged backend definition, seven decoder flags,
+11 text probes and four chat-render/token-ID probes; default staged
+AutoTokenizer instead changed decoder, pre-tokenizer and three probes.
+Full pretrained weights, learned behavior, physical device fit and native
+GGUF runtime remain **UNVERIFIED**.
+
 ### 2027-01-01 — 0.45 candidate: explicit caller-pinned Qwen stopping policy
 
 **Change.** Optional `local_text_assets.stop_policy` in the existing

@@ -10,6 +10,7 @@ from .ir import Fault
 MAX_TOKENIZER_BYTES = 32 * 1024 * 1024
 MAX_CONFIG_BYTES = 1024 * 1024
 TOKENIZER_NAMES = ('tokenizer.json', 'tokenizer_config.json')
+ADDITION_FLAGS = dict(special=True, normalized=False, single_word=False, lstrip=False, rstrip=False)
 PIN = re.compile(r'[0-9a-f]{64}')
 SHAPE_FIELDS = dict(vocab_size='Vocab', hidden_size='Width', intermediate_size='Hidden',
                     num_attention_heads='Heads', num_key_value_heads='KV', head_dim='Head',
@@ -44,10 +45,57 @@ def pinned_file(path, expected, bound):
     return raw
 
 
+def effective_vocabulary(raw_vocab, metadata, policy, model_vocab):
+    """Allow only an exact, contiguous, special-only metadata extension.
+
+    This computes the expected consumer vocabulary, not proof of a loader's
+    semantics. Tokenizer and metadata bytes remain immutable.
+    """
+    added = metadata.get('added_tokens_decoder', {})
+    require(isinstance(added, dict), 'Expected tokenizer added token metadata.')
+    new = {}
+    ids = set(raw_vocab.values())
+    for key, value in added.items():
+        require(re.fullmatch(r'0|[1-9][0-9]*', key) and len(key) <= 12
+                and isinstance(value, dict) and isinstance(value.get('content'), str),
+                'Invalid tokenizer added token metadata.')
+        ident, content = int(key), value['content']
+        if content in raw_vocab:
+            require(raw_vocab[content] == ident, 'Tokenizer metadata remaps an added token.')
+        else:
+            require(ident not in ids and ident < model_vocab and content and content not in new,
+                    'Tokenizer metadata remaps or duplicates an added token.')
+            require(set(value) == {'content', *ADDITION_FLAGS}
+                    and all(value[k] is v for k,v in ADDITION_FLAGS.items()),
+                    'Only exact non-normalized special metadata additions are supported.')
+            new[content] = dict(id=ident, **value)
+    if policy is None:
+        require(not new, 'Tokenizer metadata remaps an added token.')
+        return raw_vocab
+    require(isinstance(policy, dict) and set(policy) == {'format', 'tokens'}
+            and policy['format'] == 'axl-tokenizer-metadata-additions-1'
+            and isinstance(policy['tokens'], list) and bool(policy['tokens']),
+            'Expected explicit metadata-only tokenizer addition pins.')
+    rows = policy['tokens']
+    require(len(rows) == len(new) and len(ids) == max(ids)+1,
+            'Expected a dense raw vocabulary and exact metadata addition count.')
+    seen = set()
+    for index, row in enumerate(rows, start=max(ids)+1):
+        require(isinstance(row, dict) and set(row) == {'id', 'content', *ADDITION_FLAGS}
+                and type(row['id']) is int and row['id'] == index and index < model_vocab
+                and isinstance(row['content'], str) and row['content'] not in seen
+                and all(row[k] is v for k,v in ADDITION_FLAGS.items())
+                and new.get(row['content']) == row,
+                'Metadata-only tokenizer additions differ from the explicit contiguous special-token pins.')
+        seen.add(row['content'])
+    return dict(raw_vocab, **{row['content']: row['id'] for row in rows})
+
+
 def prepare(peer, pins, reader, map_path, inventory):
     """Stage pinned JSON assets within the caller's atomic merged export."""
     pin_names={'source_config_sha256',*TOKENIZER_NAMES}
-    require(isinstance(pins,dict) and set(pins) in (pin_names,pin_names|{'stop_policy'})
+    require(isinstance(pins,dict) and pin_names <= set(pins)
+            and set(pins) <= pin_names|{'stop_policy','tokenizer_metadata_additions'}
             and all(isinstance(pins[x],str) and PIN.fullmatch(pins[x]) for x in pin_names),
             'Expected exact local text asset SHA-256 pins.')
     # Configuration must be a consumed, declared hash-pinned AXL asset,
@@ -114,14 +162,14 @@ def prepare(peer, pins, reader, map_path, inventory):
     ids=set(actual_vocab.values())
     require(bool(ids) and len(ids)==len(actual_vocab) and min(ids)>=0 and max(ids)<vocab,
             'Tokenizer IDs must be unique and fit the model vocabulary.')
-    # Metadata must not inject tokens that were absent from the pinned
-    # definition or remap existing IDs when the consumer loads it.
-    added=metadata.get('added_tokens_decoder',{})
-    require(isinstance(added,dict) and all(
-        re.fullmatch(r'0|[1-9][0-9]*',key) and len(key)<=12
-        and isinstance(value,dict) and isinstance(value.get('content'),str)
-        and actual_vocab.get(value['content'])==int(key)
-        for key,value in added.items()), 'Tokenizer metadata remaps an added token.')
+    # The default remains fail-closed. Explicit policy pins the exact sorted
+    # metadata-only rows without touching the source token IDs or source bytes.
+    raw_vocab_size=len(actual_vocab)
+    additions=pins.get('tokenizer_metadata_additions')
+    require('tokenizer_metadata_additions' not in pins or additions is not None,
+            'Expected explicit metadata-only tokenizer addition pins.')
+    actual_vocab=effective_vocabulary(actual_vocab,metadata,additions,vocab)
+    ids=set(actual_vocab.values())
     special=metadata.get('additional_special_tokens',[])
     extra=metadata.get('extra_special_tokens',{})
     require(isinstance(special,list) and isinstance(extra,dict)
@@ -184,4 +232,7 @@ def prepare(peer, pins, reader, map_path, inventory):
                 tokenizer_semantic_identity_verified=False)
     if policy is not None:
         report['stop_policy']=policy
+    if additions is not None:
+        report['raw_tokenizer_vocab_size']=raw_vocab_size
+        report['tokenizer_metadata_additions']=additions
     return report
