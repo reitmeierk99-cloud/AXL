@@ -18,3 +18,8 @@ For the complete reduced-width Qwen graph mixed frozen-storage policy (verificat
 The optional [selected-adapter PEFT runtime qualification](../design/Selected_Adapter_PEFT_Qualification.md) uses the pinned `qwen-peft-reference` extra, a tiny mixed-storage base and the public selected-factor export, and an explicit test-only PEFT folder. It requires no external model download.
 
 The [native Qwen3.5 GGUF vocabulary qualification](../design/Native_GGUF_Vocabulary_Qualification.md) uses an externally built pinned CPU llama.cpp converter/library with exact publisher metadata only. It records native token IDs, capacity, template bytes, NFC tokenization and native EOG differences; it is not model inference or a public GGUF export.
+
+The same gate accepts `--nfc-experiment` for the explicit caller NFC
+and separate stop-decision comparison. This is a verification-only
+experiment; six literal FIM/control-marker cases still differ, and
+there is no qualified production normalization or native generation mode.

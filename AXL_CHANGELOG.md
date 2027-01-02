@@ -35,6 +35,43 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-02 — 0.45 candidate: explicit native GGUF NFC and stop-decision experiment
+
+**Change.** Verification-only optional `--nfc-experiment` on
+`python -m verification.qwen_gguf_vocab_gate ASSETS LLAMA_CPP BUILD CONVERTER_PYTHON`.
+No AXL syntax, library, export option, or runtime default changes.
+
+**Semantics and pitfalls.** Compare publisher tokens on original and
+explicit Python Unicode 15.0.0 NFC input with actual native original
+and normalized tokenization under the same flags. Check all 33
+publisher metadata markers with adjacent combining marks and both
+parse flags, multilingual controls and rendered chat/tool inputs.
+Distinguish reference changes, repairs, regressions and remaining
+mismatches; preserve both byte and token digests. Enumerate caller
+stop membership vs actual native EOG separately. Do not normalize
+silently or force parse_special=true. Native generation was not run.
+
+**Files.** `verification/qwen_gguf_vocab_gate.py`,
+`tests/test_gguf_nfc_gate.py`, compact
+`examples/qwen35-text/evidence/native-gguf-nfc-receipt.json`,
+[qualification](design/Native_GGUF_Vocabulary_Qualification.md),
+reference and verification guide.
+
+**Verified.** Pinned native CPU vocab-only artifact unchanged;
+two fresh expanded experiment results byte-identical. Raw 5/83;
+NFC 77/83, 72 repairs, zero publisher changes or regressions.
+Six literal FIM/control cases still differ. Stop-decision counts
+248315 continue in both, two stop in both, three native only.
+Focused six tests and full pinned optional-reference suite
+426/426 tests in 1463.257s, no skips, zero audited Python socket
+attempts. Capability snapshot unchanged. No production normalization
+or native generation policy qualified.
+
+**UNVERIFIED.** Universal Unicode equivalence, native Jinja rendering,
+native generation stop semantics, tensor conversion, model logits,
+full pretrained Qwen and GPU fit. See qualification for reproduction.
+
+
 ### 2027-01-02 — 0.45 candidate: native Qwen GGUF vocabulary qualification
 
 **Change.** Verification-only `python -m verification.qwen_gguf_vocab_gate ASSETS LLAMA_CPP BUILD CONVERTER_PYTHON`.

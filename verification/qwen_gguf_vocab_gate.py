@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -60,7 +61,58 @@ def compare_token_probes(expected, observed):
         controls={k:v for k,v in observed.items() if k not in expected})
 
 
-def run(assets, llama, build, converter):
+def nfc_pair(original, *, add_special, parse_special):
+    """Explicit experiment only: retain original bytes and both native flags."""
+    normalized = unicodedata.normalize('NFC', original)
+    return dict(original=original, normalized=normalized,
+                original_sha256=hashlib.sha256(original.encode('utf-8')).hexdigest(),
+                normalized_sha256=hashlib.sha256(normalized.encode('utf-8')).hexdigest(),
+                flags=dict(add_special=add_special, parse_special=parse_special))
+
+
+def classify_nfc(pairs, expected, reference_nfc, native_raw, native_nfc):
+    """Do not classify a native match as a repair if HF itself changed."""
+    if any(pairs.keys()!=table.keys() for table in (expected, reference_nfc, native_raw, native_nfc)):
+        raise ValueError('Incomplete NFC comparison')
+    changed=[k for k in pairs if reference_nfc[k]!=expected[k]]
+    remaining=[k for k in pairs if native_nfc[k]!=expected[k]]
+    repairs=[k for k in pairs if k not in changed and native_raw[k]!=expected[k]
+             and native_nfc[k]==expected[k]]
+    regressions=[k for k in pairs if k not in changed and native_raw[k]==expected[k] and native_nfc[k]!=expected[k]]
+    # All synthetic inputs and token sequences are reproducible from the
+    # pinned gate; keep compact per-probe digests and explicit witnesses.
+    probes={}
+    for k,pair in pairs.items():
+        ids=dict(publisher_original_ids=expected[k],publisher_normalized_ids=reference_nfc[k],
+                 native_original_ids=native_raw[k],native_normalized_ids=native_nfc[k])
+        probes[k]=dict(flags=pair['flags'],original_sha256=pair['original_sha256'],
+                       normalized_sha256=pair['normalized_sha256'],
+                       id_sha256={name:digest(value) for name,value in ids.items()})
+        if k in changed or k in remaining or k in ('nfd_accent','composed','compat'):
+            probes[k].update(original=pair['original'],normalized=pair['normalized'],**ids)
+    return dict(probe_count=len(pairs),reference_changed=changed,repaired=repairs,
+                regressions=regressions,remaining_mismatches=remaining,
+                all_probes_match=not changed and not remaining,probes=probes)
+
+
+def compare_stop_decisions(rows, caller_stop):
+    """Enumerate decisions, not a native generation loop or sampler."""
+    if len(set(caller_stop))!=len(caller_stop) or not set(caller_stop)<={r[0] for r in rows}:
+        raise ValueError('Invalid caller stop IDs')
+    counts=dict(both_continue=0,both_stop=0,caller_only_stop=0,native_only_stop=0)
+    disagreements=[]
+    caller=set(caller_stop)
+    for i,_,eog,_ in rows:
+        stop=i in caller
+        key=('both_stop' if stop and eog else 'both_continue' if not stop and not eog
+             else 'caller_only_stop' if stop else 'native_only_stop')
+        counts[key]+=1
+        if stop!=eog:
+            disagreements.append(dict(id=i,caller_stop=stop,native_eog=eog))
+    return dict(counts=counts,disagreements=disagreements)
+
+
+def run(assets, llama, build, converter, nfc_experiment=False):
     import tokenizers, transformers
     from transformers import AutoTokenizer
     assert (transformers.__version__,tokenizers.__version__)==('5.3.0','0.22.2')
@@ -144,6 +196,55 @@ def run(assets, llama, build, converter):
             b=staged.apply_chat_template(history,tokenize=False,add_generation_prompt=True,**opts)
             assert a==b
             add('hf_render_'+label,a)
+        nfc_pairs={}; original_reference={}; normalized_reference={}
+        if nfc_experiment:
+            # In the native literal-marker mode, the independent Rust backend
+            # explicitly encodes special markers as literal text; non-special
+            # added tokens retain their original semantics. Compare, not assume.
+            backend=tokenizers.Tokenizer.from_str(ref.backend_tokenizer.to_str())
+            staged_backend=tokenizers.Tokenizer.from_str(staged.backend_tokenizer.to_str())
+            def nfc_add(label,s,parse=True,auto=False):
+                pair=nfc_pair(s,add_special=auto,parse_special=parse)
+                nfc_pairs[label]=pair
+                backend.encode_special_tokens=not parse
+                staged_backend.encode_special_tokens=not parse
+                originals=backend.encode(s,add_special_tokens=auto).ids
+                normalized=backend.encode(pair['normalized'],add_special_tokens=auto).ids
+                assert originals==staged_backend.encode(s,add_special_tokens=auto).ids
+                assert normalized==staged_backend.encode(pair['normalized'],add_special_tokens=auto).ids
+                if parse:
+                    assert originals==ref.encode(s,add_special_tokens=auto)
+                    assert normalized==ref.encode(pair['normalized'],add_special_tokens=auto)
+                original_reference[label]=originals
+                normalized_reference[label]=normalized
+                add('nfc_raw_'+label,s,auto,parse,compare=False)
+                add('nfc_pre_'+label,pair['normalized'],auto,parse,compare=False)
+            for label,s in [('nfd_accent','e\u0301'),('mixed',samples[4]),('reordered','a\u0315\u0300'),
+                            ('angstrom','A\u030a'),('hangul','\u1100\u1161\u11a8'),
+                            ('devanagari','\u0915\u093c'),('arabic','ا\u0654'),
+                            ('hebrew',samples[10]),('emoji','👩🏽‍💻️'),('compat','Ａ Ⅳ ﬀ'),
+                            ('literal','  e\u0301\t\r\n '),('composed','é')]:
+                nfc_add(label,s,False)
+            nfc_add('auto','e\u0301',False,True)
+            metadata=json.loads((assets/'tokenizer_config.json').read_text())['added_tokens_decoder']
+            # This experiment is narrowed to the exact pinned marker metadata.
+            assert all(not v['normalized'] and not v['lstrip'] and not v['rstrip']
+                       and not v['single_word'] and v['content'].isascii() for v in metadata.values())
+            for key,value in sorted(metadata.items(),key=lambda item:int(item[0])):
+                marker=value['content']
+                for parse in (True,False):
+                    nfc_add('marker_'+key+('_parse' if parse else '_literal'),
+                            'e\u0301'+marker+'\u0301 A\u030a',parse)
+            for label,history,opts in [('ordinary',simple,{}),('thinking_on',simple,{'enable_thinking':True}),
+                   ('thinking_off',simple,{'enable_thinking':False}),('tool_turn',tool_turn,{'tools':tools,'enable_thinking':False})]:
+                # Same template, same content across consumers. Add decomposed
+                # text in the user turn before rendering, not after the fact.
+                localized=[dict(x) for x in history]
+                localized[1]['content']='Café e\u0301lan; '+localized[1]['content']
+                a=ref.apply_chat_template(localized,tokenize=False,add_generation_prompt=True,**opts)
+                b=staged.apply_chat_template(localized,tokenize=False,add_generation_prompt=True,**opts)
+                assert a==b
+                nfc_add('chat_'+label,a)
         source=root/'probes.tsv'; source.write_text('\n'.join(lines)+'\n')
         out=root/'native.tsv'
         with out.open('w') as f:
@@ -169,7 +270,7 @@ def run(assets, llama, build, converter):
         probes=compare_token_probes(expected,observed)
         assert PINS=={name:sha(assets/name) for name in PINS}
         assert report['files']=={name:sha(peer/name) for name in report['files']}
-        return dict(scope='vocab-only GGUF; no weights, no model/context execution',
+        result=dict(scope='vocab-only GGUF; no weights, no model/context execution',
             publisher_revision=REVISION,asset_sha256=PINS,staged_asset_sha256=report['files'],
             llama_cpp_revision=LLAMA_REVISION,llama_cpp_tree=LLAMA_TREE,converter_dependencies=deps,
             native_library_sha256=sha(lib/'libllama.so'),native_compiler=subprocess.check_output(['c++','--version'],text=True).splitlines()[0],
@@ -185,10 +286,23 @@ def run(assets, llama, build, converter):
             native_vocab_rows_sha256=digest(rows),template_bytes_equal=native_meta['template_sha256']==PINS['chat_template.jinja'],
             jinja_render_equivalence_verified=False,original_assets_unchanged=True,
             full_model_inference_verified=False,device_fit_verified=False)
+        if nfc_experiment:
+            native_raw={k:observed['nfc_raw_'+k] for k in nfc_pairs}
+            native_nfc={k:observed['nfc_pre_'+k] for k in nfc_pairs}
+            result['nfc_experiment']=dict(
+                normalization='explicit Python unicodedata NFC on caller string',
+                unicode_version=unicodedata.unidata_version,
+                literal_reference_mode='Rust Tokenizer.encode_special_tokens=True',
+                **classify_nfc(nfc_pairs,original_reference,normalized_reference,native_raw,native_nfc))
+            result['stop_decision_comparison']=compare_stop_decisions(rows,STOP['eos_token_ids'])
+            result['production_normalization_enabled']=False
+            result['native_generation_stop_behavior_verified']=False
+        return result
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('assets','llama','build','converter'): p.add_argument(name,type=Path)
+    p.add_argument('--nfc-experiment',action='store_true',help='Run the explicit caller NFC/stop decision experiment, without changing runtime behavior')
     args=p.parse_args()
-    print(json.dumps(run(args.assets.resolve(),args.llama.resolve(),args.build.resolve(),args.converter.absolute()),sort_keys=True,indent=2,ensure_ascii=False))
+    print(json.dumps(run(args.assets.resolve(),args.llama.resolve(),args.build.resolve(),args.converter.absolute(),args.nfc_experiment),sort_keys=True,indent=2,ensure_ascii=False))
