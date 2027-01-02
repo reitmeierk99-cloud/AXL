@@ -91,11 +91,39 @@ def effective_vocabulary(raw_vocab, metadata, policy, model_vocab):
     return dict(raw_vocab, **{row['content']: row['id'] for row in rows})
 
 
+def derive_tokenizer_metadata(outer, definition, metadata, source_raw, policy):
+    """Opt-in one-field derivation, with caller-pinned exact consumer bytes.
+
+    The publisher outer Qwen3.5 config and text-only model config select
+    different built-in tokenizer classes in Transformers 5.3.0. This is
+    a scoped dispatch change, not an assertion of tokenizer equivalence.
+    """
+    require(isinstance(policy, dict) and set(policy)=={
+                'format','source_class','consumer_class','derived_sha256'}
+            and policy['format']=='axl-qwen-tokenizer-dispatch-1'
+            and policy['source_class']=='Qwen2Tokenizer'
+            and policy['consumer_class']=='TokenizersBackend'
+            and isinstance(policy['derived_sha256'],str)
+            and PIN.fullmatch(policy['derived_sha256']),
+            'Expected exact Qwen tokenizer dispatch derivation pins.')
+    require(outer.get('model_type')=='qwen3_5'
+            and outer.get('architectures')==['Qwen3_5ForConditionalGeneration']
+            and definition.get('model',{}).get('type')=='BPE'
+            and metadata.get('tokenizer_class')==policy['source_class']
+            and unpack(source_raw)==metadata,
+            'Tokenizer dispatch derivation is restricted to the pinned outer Qwen3.5 BPE tokenizer.')
+    derived=dict(metadata,tokenizer_class=policy['consumer_class'])
+    raw=(json.dumps(derived,sort_keys=True,indent=2,ensure_ascii=False)+'\n').encode('utf-8')
+    require(len(raw)<=MAX_CONFIG_BYTES and hashlib.sha256(raw).hexdigest()==policy['derived_sha256'],
+            'Derived tokenizer metadata differs from its explicit digest or byte bound.')
+    return raw
+
+
 def prepare(peer, pins, reader, map_path, inventory):
     """Stage pinned JSON assets within the caller's atomic merged export."""
     pin_names={'source_config_sha256',*TOKENIZER_NAMES}
     require(isinstance(pins,dict) and pin_names <= set(pins)
-            and set(pins) <= pin_names|{'stop_policy','tokenizer_metadata_additions'}
+            and set(pins) <= pin_names|{'stop_policy','tokenizer_metadata_additions','tokenizer_dispatch'}
             and all(isinstance(pins[x],str) and PIN.fullmatch(pins[x]) for x in pin_names),
             'Expected exact local text asset SHA-256 pins.')
     # Configuration must be a consumed, declared hash-pinned AXL asset,
@@ -214,6 +242,13 @@ def prepare(peer, pins, reader, map_path, inventory):
                 'Caller stop policy differs from pinned model/tokenizer identities.')
         generation={'eos_token_id':stops,'pad_token_id':policy['pad_token_id']}
         sources['generation_config.json']=(json.dumps(generation,sort_keys=True,indent=2)+'\n').encode('utf-8')
+    dispatch=None
+    if 'tokenizer_dispatch' in pins:
+        dispatch=pins['tokenizer_dispatch']
+        original_metadata=sources['tokenizer_config.json']
+        sources['tokenizer_config.json']=derive_tokenizer_metadata(
+            outer,definition,metadata,original_metadata,dispatch)
+        sources['tokenizer_config.source.json']=original_metadata
     # Mixed source storage contains F32 adapted matrices. Publish F32 as
     # the intended local consumer dtype rather than silently rounding them.
     config=dict(cfg,architectures=['Qwen3_5ForCausalLM'],dtype='float32')
@@ -235,4 +270,9 @@ def prepare(peer, pins, reader, map_path, inventory):
     if additions is not None:
         report['raw_tokenizer_vocab_size']=raw_vocab_size
         report['tokenizer_metadata_additions']=additions
+    if dispatch is not None:
+        report['tokenizer_dispatch']=dict(policy=dispatch,
+            source_sha256=pins['tokenizer_config.json'],
+            consumer_sha256=files['tokenizer_config.json'],
+            preserved_source_file='tokenizer_config.source.json')
     return report

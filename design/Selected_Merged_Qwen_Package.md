@@ -127,12 +127,13 @@ remapping, ordinary token, duplicate, wrong flags or out-of-range addition
 fails closed. `tokenizer_vocab_size` and `tokenizer_max_id` describe the
 expected loaded mapping, `raw_tokenizer_vocab_size` the original definition,
 and the exact policy remains in the manifest. Both pinned JSON files remain
-byte-identical. No arbitrary tokenizer or model code is executed by export.
+byte-identical unless the separately opted-in dispatch policy below derives
+consumer metadata and preserves the original beside it. No arbitrary tokenizer or model code is executed by export.
 The synthetic public-CLI test verifies exact mapping and special-token
 behavior with a real offline consumer. See the separate published-assets
 metadata qualification below; caller-controlled stop policy remains separate.
 
-### Published tokenizer assets: explicit consumer required
+### Published tokenizer assets: explicit consumer or pinned derived dispatch
 
 `verification/qwen_tokenizer_metadata_gate.py PATH_TO_ASSETS` requires the
 exact pinned three publisher files (`tokenizer.json`, `tokenizer_config.json`,
@@ -159,8 +160,46 @@ applied. Explicit loader parity is **not** default AutoTokenizer parity or
 an assertion that any arbitrary tokenizer is compatible. The runtime report
 continues to mark tokenizer semantic identity unverified. Do not silently
 rewrite the pinned metadata or enable the Mistral patch to suppress warnings.
-A separate explicit derived consumer-dispatch policy with provenance and
-fresh default-consumer checks is needed before claiming default load parity.
+For the pinned outer Qwen3.5 BPE asset, the caller may explicitly opt into
+one-field consumer metadata derivation instead, using:
+
+```json
+"tokenizer_dispatch": {
+  "format": "axl-qwen-tokenizer-dispatch-1",
+  "source_class": "Qwen2Tokenizer",
+  "consumer_class": "TokenizersBackend",
+  "derived_sha256": "e8fa872096acb20ba0365db5568c97308ae72d4cb929aaefb435a2f0916ce014"
+}
+```
+
+This optional field is nested in `local_text_assets`; the shown digest is
+only for the exact pinned 4B publisher metadata. The actual source digest
+must still be pinned as `tokenizer_config.json`. The exporter permits only
+this built-in class transition when the checked outer config identifies a
+Qwen3.5 conditional-generation architecture and the original tokenizer is
+BPE with the exact source class. The derived SHA-256 must match canonical
+UTF-8 JSON (`sort_keys=True`, two spaces, `ensure_ascii=False`, final newline)
+with **only** `tokenizer_class` changed. It retains the original metadata as
+`tokenizer_config.source.json`, preserves the unchanged tokenizer definition,
+model config and optional generation policy, and records both hashes and the
+explicit derivation policy. Missing or wrong digest, scope, class, extra
+fields or regex override fail closed. Without the opt-in the original
+metadata is copied unchanged.
+
+Reproduce the metadata-only qualification with
+`python -m verification.qwen_tokenizer_metadata_gate ASSETS --derive`.
+Using the exact publisher files and Transformers 5.3.0 / Tokenizers 0.22.2,
+a fresh default `AutoTokenizer` now selected the built-in `TokenizersBackend`
+and reproduced the publisher's complete backend JSON, all 248,077 mappings,
+seven metadata-only tokens and flags, 11 text probes (including the three
+negative-control multilingual failures), four chat-template render/ID probes,
+and EOS/pad IDs. The source metadata and all other staged assets remained
+unchanged, and the generic regex warning still appeared; no fix was applied.
+See [derived dispatch receipt](../examples/qwen35-text/evidence/pinned-tokenizer-dispatch-receipt.json).
+A separate synthetic selected mixed CPU public export test checks the actual
+consumer load, manifest provenance and atomic rejection. This remains a
+scoped offline qualification, not a full-weight, GPU, arbitrary tokenizer,
+GGUF or semantic model-quality claim.
 
 No full pretrained weights or device execution were downloaded or tested. The source tensor layout is converted from
 `model.language_model.*` to `model.*`, with one physical

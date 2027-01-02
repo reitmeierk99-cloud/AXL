@@ -26,6 +26,9 @@ NAMES = ['<|audio_start|>','<|audio_end|>','<tts_pad>','<tts_text_bos>',
 FLAGS = dict(special=True,normalized=False,single_word=False,lstrip=False,rstrip=False)
 ADDITIONS = dict(format='axl-tokenizer-metadata-additions-1',tokens=[dict(id=248070+i,content=name,**FLAGS)
                                                                    for i,name in enumerate(NAMES)])
+DISPATCH = dict(format='axl-qwen-tokenizer-dispatch-1',source_class='Qwen2Tokenizer',
+                consumer_class='TokenizersBackend',
+                derived_sha256='e8fa872096acb20ba0365db5568c97308ae72d4cb929aaefb435a2f0916ce014')
 STOP = dict(format='axl-caller-stop-policy-1',source_eos_token_id=248044,
             tokenizer_eos_token_id=248046,pad_token_id=248044,eos_token_ids=[248046,248044])
 
@@ -34,7 +37,7 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(assets):
+def run(assets, derive=False):
     import tokenizers
     import transformers
     from transformers import AutoTokenizer
@@ -105,13 +108,50 @@ def run(assets):
             auto_ids=auto_staged.encode(sample,add_special_tokens=False)
             if ids!=auto_ids:
                 auto_mismatches.append(dict(text=sample,publisher_ids=ids,auto_staged_ids=auto_ids))
+        dispatch_receipt=None
+        if derive:
+            derived_peer=Path(tmp)/'derived'; derived_peer.mkdir()
+            dispatch_pins=dict(pins,tokenizer_metadata_additions=ADDITIONS,tokenizer_dispatch=DISPATCH)
+            for invalid in (None,dict(DISPATCH,source_class='Qwen2TokenizerFast'),
+                            dict(DISPATCH,consumer_class='ArbitraryClass'),dict(DISPATCH,derived_sha256='0'*64),
+                            dict(DISPATCH,fix_mistral_regex=True)):
+                try:
+                    prepare(derived_peer,dict(dispatch_pins,tokenizer_dispatch=invalid),reader,assets/'map.json',inventory)
+                except Fault as exc:
+                    assert exc.data['code']=='E-ADAPTER-EXPORT',str(exc)
+                    assert not list(derived_peer.iterdir())
+                else:
+                    raise AssertionError('Invalid tokenizer dispatch accepted')
+            result=prepare(derived_peer,dispatch_pins,reader,assets/'map.json',inventory)
+            assert sha(derived_peer/'tokenizer_config.source.json')==PINS['tokenizer_config.json']
+            assert sha(derived_peer/'tokenizer_config.json')==DISPATCH['derived_sha256']
+            assert json.loads((derived_peer/'tokenizer_config.source.json').read_text())==metadata
+            assert json.loads((derived_peer/'tokenizer_config.json').read_text())==dict(metadata,tokenizer_class='TokenizersBackend')
+            assert all(sha(derived_peer/name)==sha(peer/name) for name in ('tokenizer.json','config.json','generation_config.json'))
+            derived_auto=AutoTokenizer.from_pretrained(str(derived_peer),local_files_only=True,trust_remote_code=False)
+            assert type(derived_auto).__name__=='TokenizersBackend'
+            assert json.loads(derived_auto.backend_tokenizer.to_str())==original_backend
+            assert derived_auto.get_vocab()==expected
+            assert derived_auto.eos_token_id==original.eos_token_id and derived_auto.pad_token_id==original.pad_token_id
+            assert derived_auto.chat_template==original.chat_template
+            for sample in samples:
+                ids=original.encode(sample,add_special_tokens=False)
+                assert derived_auto.encode(sample,add_special_tokens=False)==ids
+                for skip in (True,False):
+                    assert derived_auto.decode(ids,skip_special_tokens=skip)==original.decode(ids,skip_special_tokens=skip)
+            dispatch_receipt=dict(staging=result,loader=type(derived_auto).__name__,
+                backend_equal=True,backend_sha256=backend_digest,vocab_equal=True,
+                explicit_derived_metadata_sha256=DISPATCH['derived_sha256'],
+                original_metadata_preserved=True,only_class_changed=True,
+                invalid_policy_rejections=5,default_negative_control_mismatches=len(auto_mismatches),
+                all_text_probes_equal=True)
         assert original.chat_template==staged.chat_template==metadata['chat_template']
         assert original.eos_token_id==staged.eos_token_id==248046
         assert original.pad_token_id==staged.pad_token_id==248044
         assert json.loads((peer/'config.json').read_text())['eos_token_id']==248044
         assert json.loads((peer/'generation_config.json').read_text())==dict(eos_token_id=[248046,248044],pad_token_id=248044)
         for row in ADDITIONS['tokens']:
-            for consumer in (original,staged):
+            for consumer in (original,staged,derived_auto) if derive else (original,staged):
                 added=consumer.added_tokens_decoder[row['id']]
                 assert added.content==row['content'] and all(getattr(added,k) is v for k,v in FLAGS.items())
                 assert consumer.encode(row['content'],add_special_tokens=False)==[row['id']]
@@ -122,6 +162,9 @@ def run(assets):
                 assert ids==staged.encode(prompt,add_special_tokens=False) and row['id'] in ids
                 for skip in (True,False):
                     assert original.decode(ids,skip_special_tokens=skip)==staged.decode(ids,skip_special_tokens=skip)
+                    if derive:
+                        assert derived_auto.encode(prompt,add_special_tokens=False)==ids
+                        assert original.decode(ids,skip_special_tokens=skip)==derived_auto.decode(ids,skip_special_tokens=skip)
         simple=[{'role':'system','content':'Answer briefly.'},{'role':'user','content':'What is 2 + 2?'}]
         tools=[dict(type='function',function=dict(name='lookup',description='Fixture only',parameters=dict(type='object',properties={'key':{'type':'string'}},required=['key'])))]
         tool_turn=simple+[dict(role='assistant',content='',tool_calls=[dict(type='function',function=dict(name='lookup',arguments={'key':'fixture'}))]),dict(role='tool',content='4')]
@@ -133,10 +176,13 @@ def run(assets):
             b=staged.apply_chat_template(messages,tokenize=False,add_generation_prompt=True,**kwargs)
             ids=original.encode(a,add_special_tokens=False)
             assert a==b and ids==staged.encode(b,add_special_tokens=False)
+            if derive:
+                c=derived_auto.apply_chat_template(messages,tokenize=False,add_generation_prompt=True,**kwargs)
+                assert c==a and ids==derived_auto.encode(c,add_special_tokens=False)
             renders[label]=dict(render_sha256=hashlib.sha256(a.encode()).hexdigest(),token_count=len(ids),
                                  token_ids_sha256=hashlib.sha256(json.dumps(ids,separators=(',',':')).encode()).hexdigest())
         assert initial=={name:sha(assets/name) for name in PINS}
-        return dict(scope='pinned published tokenizer metadata only; no model weights or model forward',
+        receipt=dict(scope='pinned published tokenizer metadata only; no model weights or model forward',
                     revision=REVISION,asset_sha256=initial,source_config_sha256=CONFIG_PIN,
                     transformers_version=transformers.__version__,tokenizers_version=tokenizers.__version__,
                     declared_inventory_names=len(inventory),declared_embedding_shape=inventory[QWEN_TEXT_NAMESPACE+'embed_tokens.weight']['shape'],
@@ -153,9 +199,16 @@ def run(assets):
                     staged_loader_warning='Transformers generic Mistral regex warning; no regex override applied',
                     default_rejection=True,original_assets_unchanged=True,staged=report,
                     actual_pretrained_weights=False,device_fit_verified=False,vendor_stop_default=False)
+        if derive:
+            dispatch_receipt.update(exact_added_tokens_and_flags=True,chat_render_probes_equal=True,
+                                    stop_and_pad_ids_equal=True)
+            receipt['derived_auto_tokenizer']=dispatch_receipt
+        return receipt
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('assets',type=Path)
-    print(json.dumps(run(parser.parse_args().assets.resolve()),sort_keys=True,indent=2))
+    parser.add_argument('--derive',action='store_true')
+    args=parser.parse_args()
+    print(json.dumps(run(args.assets.resolve(),derive=args.derive),sort_keys=True,indent=2))

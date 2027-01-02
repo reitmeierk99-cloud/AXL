@@ -35,6 +35,40 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-02 — 0.45 candidate: pinned derived Qwen tokenizer dispatch
+
+**Change.** Optional `local_text_assets.tokenizer_dispatch` in the
+`axl-merged-qwen-text-1` map accepts `format: axl-qwen-tokenizer-dispatch-1`,
+`source_class: Qwen2Tokenizer`, `consumer_class: TokenizersBackend`, and
+`derived_sha256` of the exact derived consumer metadata. No AXL expression
+grammar change. See [package details](design/Selected_Merged_Qwen_Package.md).
+
+**Semantics and limits.** Only the explicitly pinned outer Qwen3.5 BPE
+configuration may derive the named built-in tokenizer class. The consumer
+metadata changes exactly that field; retain original bytes as
+`tokenizer_config.source.json`, preserve tokenizer definition and model and
+stop-policy assets, and record both SHA-256 digests. Reject a wrong class,
+digest, scope, unknown fields or regex override before publication. Ordinary
+exports remain byte-preserving. Do not claim semantic identity from the pins.
+
+**Files.** `axl/local_text_assets.py`, `tests/test_tokenizer_dispatch.py`,
+`verification/qwen_tokenizer_metadata_gate.py`, two dispatch evidence receipts,
+reference and package design.
+
+**Verified.** Exact Python 3.12.14, Torch 2.7.1+cpu, Transformers 5.3.0 and
+Tokenizers 0.22.2: all 420 tests passed, no skips (2521.264 seconds), no
+audited Python socket attempts. The focused synthetic public selected export
+receipt reproduced exactly, unchanged merged weights and original assets,
+three rejected invalid public requests. The separately repeated actual
+publisher metadata-only test produced identical receipts: fresh default
+AutoTokenizer now selects TokenizersBackend, matches the complete publisher
+backend definition and all 248,077 token IDs, seven added-token flags, eleven
+text probes including the three failing unmodified-control probes, four chat
+renders/token sequences, EOS and pad. Five malformed policies rejected.
+The generic regex warning still appears; no override applied. Full pretrained
+weight loading, physical device fit, model quality and GGUF remain
+**UNVERIFIED**.
+
 ### 2027-01-01 — 0.45 candidate: explicit metadata-only tokenizer extension
 
 **Change.** Optional `local_text_assets.tokenizer_metadata_additions` in the

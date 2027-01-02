@@ -1,0 +1,20 @@
+{
+  "all_vocab_equal": true,
+  "backend_equal": true,
+  "consumer": "TokenizersBackend",
+  "dispatch": {
+    "consumer_sha256": "09bb4a074dfb0e0a350d1b03c3c82d615b8e41c02b0f496c416b78d8ca31e7fb",
+    "policy": {
+      "consumer_class": "TokenizersBackend",
+      "derived_sha256": "09bb4a074dfb0e0a350d1b03c3c82d615b8e41c02b0f496c416b78d8ca31e7fb",
+      "format": "axl-qwen-tokenizer-dispatch-1",
+      "source_class": "Qwen2Tokenizer"
+    },
+    "preserved_source_file": "tokenizer_config.source.json",
+    "source_sha256": "659558a25c37a20b00411718386407d07946920b1cbd27fe072b51510b1cf57e"
+  },
+  "invalid_rejections": 3,
+  "original_inputs_unchanged": true,
+  "scope": "synthetic selected public export; built-in dispatch and exact source preservation",
+  "weight_sha256": "70033d7160a7244a7f1876f6fb96c85fe1417f51e8b2b9331bada29f69ab3217"
+}
