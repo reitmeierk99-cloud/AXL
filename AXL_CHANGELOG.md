@@ -35,6 +35,32 @@ Known gaps an author will hit: no broadcasting other than a scalar or rank-zero 
 
 ## Entries
 
+### 2027-01-02 — 0.45 candidate: native Qwen GGUF vocabulary qualification
+
+**Change.** Verification-only `python -m verification.qwen_gguf_vocab_gate ASSETS LLAMA_CPP BUILD CONVERTER_PYTHON`.
+No AXL syntax or public export change. See [native vocabulary qualification](design/Native_GGUF_Vocabulary_Qualification.md).
+
+**Semantics and limits.** Compare complete publisher ID map separately from
+unused native rows; tokenize identical HF-rendered bytes using explicit
+special-token flags; audit native EOG separately from the AXL caller stop
+policy. Preserve source and staged asset digests. No executable weights
+are staged. Never infer full native tokenizer or deployment parity from
+matching vocabulary IDs or template bytes.
+
+**Files.** `verification/qwen_gguf_vocab_gate.py`, C++ native probe,
+`tests/test_gguf_vocab_gate.py`, observed receipt, design and verification guide.
+
+**Verified.** Exact pinned CPU-only llama.cpp converter/runtime loaded a
+zero-tensor GGUF, matching all 248,077 publisher IDs with 243 valid unused
+tail rows. 32/35 token probes match; three NFC/decomposed-accent differences
+are explicitly recorded. All four HF-rendered byte probes match and stored
+template bytes are identical; native Jinja rendering is unverified. Native
+EOG has three extra control IDs beyond the explicit AXL caller stop set.
+No decoder graph, actual pretrained weights, model inference or GPU fit
+qualified. Two fresh native qualification receipts are byte-identical.
+Full exact Python 3.12.14/Torch 2.7.1+cpu AXL suite: 423/423 passed,
+zero skips, 1390.805 seconds, zero audited Python socket attempts.
+
 ### 2027-01-02 — 0.45 candidate: pinned derived Qwen tokenizer dispatch
 
 **Change.** Optional `local_text_assets.tokenizer_dispatch` in the

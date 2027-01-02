@@ -16,3 +16,5 @@ For the separate tied embedding and vocabulary-head CPU storage/tiling proof, se
 For the complete reduced-width Qwen graph mixed frozen-storage policy (verification only), see [Mixed Storage Qualification](../design/Mixed_Storage_Qualification.md).
 
 The optional [selected-adapter PEFT runtime qualification](../design/Selected_Adapter_PEFT_Qualification.md) uses the pinned `qwen-peft-reference` extra, a tiny mixed-storage base and the public selected-factor export, and an explicit test-only PEFT folder. It requires no external model download.
+
+The [native Qwen3.5 GGUF vocabulary qualification](../design/Native_GGUF_Vocabulary_Qualification.md) uses an externally built pinned CPU llama.cpp converter/library with exact publisher metadata only. It records native token IDs, capacity, template bytes, NFC tokenization and native EOG differences; it is not model inference or a public GGUF export.
